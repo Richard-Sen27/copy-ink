@@ -1,0 +1,151 @@
+---
+sidebar_position: 5
+title: CLI
+description: check, i18n, types, prune, migrate and doctor.
+---
+
+# CLI
+
+```bash
+npx copy-ink <command> [options]
+```
+
+```
+copy-ink check      lint naming, reserved words, file forms, missing and dead keys
+copy-ink i18n       compare locales key by key
+copy-ink types      regenerate the manifest and TypeScript types
+copy-ink prune      find (and with --delete, remove) orphaned images
+copy-ink migrate    --locale-folders: move root content into content/<defaultLocale>/
+copy-ink doctor     check config, credentials and Next wiring
+```
+
+These are developer-facing only. None of them is exposed in the editor UI.
+
+## Global options
+
+| Option | Description |
+| --- | --- |
+| `--config=<path>` | Use a specific config file |
+| `--root=<path>` | Run against a different project root |
+| `--help` | Show help |
+
+Output is colourised when the terminal supports it and `NO_COLOR` is unset.
+
+## `check`
+
+```bash
+npx copy-ink check
+npx copy-ink check --no-dead-keys
+```
+
+One pass over the config, the content tree and the JSX manifest:
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `ambiguous-content-file` | error | A scope resolves to more than one file |
+| `not-camel-case` | error | A key is not camelCase |
+| `dot-in-key` | error | A key contains `.`, the path separator |
+| `meta-conflict` | error | `meta` used as content while `autoMetadata` is on |
+| `missing-key` | error | JSX references a field no file defines |
+| `unknown-collection` | error | A component names a collection not in the config |
+| `unknown-collection-field` | error | A field is not part of that collection's schema |
+| `locale-collision` | error | A route segment matches a declared locale (root mode) |
+| dead keys | warning | A key no JSX reads |
+
+`--no-dead-keys` suppresses the last one, which is the one that fires falsely
+when content is read dynamically.
+
+Exits non-zero on errors, so it drops straight into CI. It reads the manifest
+written by `types`, so run that first.
+
+## `i18n`
+
+```bash
+npx copy-ink i18n
+```
+
+Compares locales key by key and reports what is missing where, including
+collection items whose slug exists in one locale but not another
+(`locale-parity`, `collection-slug-parity`). Exits non-zero on errors.
+
+## `types`
+
+```bash
+npx copy-ink types
+```
+
+Performs an AST scan of your JSX and writes `.copy-ink/`:
+
+| File | Contents |
+| --- | --- |
+| `manifest.json` | Every `<Copy>` usage, its resolved scope, field path and source location |
+| `copy-ink-env.d.ts` | Field, scope, collection and locale unions |
+| `image-hosts.json` | The `allowedHosts` list, for `next.config` |
+
+Re-run after changing content or `<Copy>` usage. See [Generated
+types](./generated-types.mdx).
+
+## `prune`
+
+```bash
+npx copy-ink prune            # list
+npx copy-ink prune --delete   # remove
+```
+
+Finds images under `public/content/` that no content file references. `--yes`
+is accepted as a synonym for `--delete`.
+
+Deleting an item or replacing an image leaves the old file behind; nothing else
+can safely decide it is unreferenced.
+
+## `migrate`
+
+```bash
+npx copy-ink migrate --locale-folders --dry-run
+npx copy-ink migrate --locale-folders
+```
+
+Moves root-mode content into `content/<defaultLocale>/`, and moves the public
+image mirror alongside. A pure file move — content is never rewritten.
+
+`--locale-folders` is required; the command refuses to guess what you meant.
+`--dry-run` prints the moves and changes nothing.
+
+## `doctor`
+
+```bash
+npx copy-ink doctor
+```
+
+Reads your config, the environment and your Next files, then reports what is
+wrong:
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `content-missing` | error | `contentDir` does not exist |
+| `static-export` | error | `output: 'export'` with the GitHub backend |
+| `middleware-missing` | error | No middleware file |
+| `middleware-not-wired` | error | Middleware exists but does not use copy-ink's |
+| `setup-missing` | error | Nothing calls `setupCopyInk()` |
+| `handler-missing` | error | Nothing mounts `createCopyInkHandler()` |
+| `handler-not-wired` | error | The handler is mounted without its runtime |
+| `github-credentials` | error | GitHub backend with no credentials |
+| `oauth-credentials` | error | No `COPY_INK_GITHUB_CLIENT_ID` / `_SECRET` |
+| `next-config-missing` | warning | No `next.config` found |
+| `remote-patterns` | warning | `next.config` does not import `image-hosts.json` |
+| `scripts-missing` | warning | Nothing renders `<CopyInkScripts />` |
+| `pat-backend` | warning | A personal access token is committing |
+| `tsconfig-include` | warning | `tsconfig.json` does not include `.copy-ink` |
+
+It also prints what it found: the content directory and locale layout, the
+middleware and setup files, the backend in use and the allowlist.
+
+Run it against the production environment before handing a site over — most of
+these are only wrong there.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | No errors (warnings may have been printed) |
+| `1` | Errors found, an unknown command, or a config that would not load |
