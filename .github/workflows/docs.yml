@@ -48,9 +48,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      - uses: actions/configure-pages@v5
-        if: github.event_name != 'pull_request'
-
+      # No `actions/configure-pages` step: the site's `url` and `baseUrl` are
+      # hardcoded in docusaurus.config.ts, so its only output is unused — and
+      # it needs `pages` permission this job deliberately does not have.
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
