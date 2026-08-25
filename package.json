@@ -1,0 +1,91 @@
+{
+  "name": "copy-ink",
+  "version": "0.1.0",
+  "description": "Git-backed inline CMS for Next.js sites built for non-technical clients. Production renders plain text with zero editor JS.",
+  "license": "MIT",
+  "author": "Richard Senger",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "keywords": [
+    "nextjs",
+    "cms",
+    "git",
+    "inline-editing",
+    "yaml",
+    "app-router"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Richard-Sen27/copy-ink.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Richard-Sen27/copy-ink/issues"
+  },
+  "homepage": "https://github.com/Richard-Sen27/copy-ink#readme",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "copy-ink": "dist/cli/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    },
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "default": "./dist/editor/index.js"
+    },
+    "./middleware": {
+      "types": "./dist/middleware.d.ts",
+      "default": "./dist/middleware.js"
+    },
+    "./admin": {
+      "types": "./dist/server/admin.d.ts",
+      "default": "./dist/server/admin.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "marked": "^16.4.2",
+    "yaml": "^2.9.0"
+  },
+  "peerDependencies": {
+    "next": ">=15.0.0",
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.6",
+    "@types/node": "^26.3.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "happy-dom": "^20.11.6",
+    "next": "^16.3.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.11"
+  }
+}

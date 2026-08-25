@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.copy-ink/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.local
