@@ -1,6 +1,26 @@
 import { routeToScope } from '../core/paths.js'
 import type { CopyInkRuntime } from './runtime.js'
 
+/**
+ * Resolves just the locale, without reading the request when it does not have
+ * to.
+ *
+ * `headers()` opts a route out of static prerendering, so a single-locale site
+ * — or any field given an explicit `locale` — must never pay for it. Only a
+ * multi-locale site with no other signal actually needs the request path.
+ */
+export async function resolveLocale(
+  runtime: CopyInkRuntime,
+  override?: string,
+  contextLocale?: string,
+): Promise<string> {
+  if (override) return override
+  if (contextLocale) return contextLocale
+  if (runtime.config.locales.length === 1) return runtime.config.defaultLocale
+
+  return (await resolveRouteContext(runtime)).locale
+}
+
 export interface RouteContext {
   readonly scope: string
   readonly locale: string

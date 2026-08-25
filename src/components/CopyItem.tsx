@@ -1,7 +1,7 @@
 import { CopyInkError } from '../core/errors.js'
 import type { KnownCollection, KnownLocale } from '../types/registry.js'
 import { collectionItemScope } from '../core/paths.js'
-import { resolveRouteContext } from '../server/route-context.js'
+import { resolveLocale } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
 import type { CopyContext } from './context.js'
 import { injectContext } from './inject.js'
@@ -22,7 +22,7 @@ export interface CopyItemProps {
  */
 async function CopyItem(props: CopyItemProps): Promise<React.ReactNode> {
   const runtime = getRuntime()
-  const { locale } = await resolveRouteContext(runtime, props.locale)
+  const locale = await resolveLocale(runtime, props.locale)
 
   const collection = runtime.store.collection(props.collection)
   const item = runtime.store.readCollectionItemWithFallback(props.collection, props.item, locale)

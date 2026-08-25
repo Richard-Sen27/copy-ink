@@ -2,7 +2,7 @@ import type { FieldSchema } from '../config/index.js'
 import { CopyInkError } from '../core/errors.js'
 import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
 import { normaliseScope } from '../core/paths.js'
-import { resolveRouteContext } from '../server/route-context.js'
+import { resolveLocale, resolveRouteContext } from '../server/route-context.js'
 import type { CopyInkRuntime } from '../server/runtime.js'
 import type { CopyContext } from './context.js'
 
@@ -92,8 +92,7 @@ export async function resolveField(
   // 1. An explicit scope is absolute and escapes any collection context.
   if (request.scope !== undefined) {
     const scope = normaliseScope(request.scope)
-    const locale =
-      request.locale ?? request.ctx?.locale ?? (await resolveRouteContext(runtime)).locale
+    const locale = await resolveLocale(runtime, request.locale, request.ctx?.locale)
     const content = store.readWithFallback(scope, locale)
 
     return finish({

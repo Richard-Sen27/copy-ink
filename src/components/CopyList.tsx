@@ -1,7 +1,7 @@
 import { applyListOptions, type CollectionItem, type SortDirection } from '../content/collections.js'
 import { collectionItemScope } from '../core/paths.js'
 import type { KnownCollection, KnownLocale } from '../types/registry.js'
-import { resolveRouteContext } from '../server/route-context.js'
+import { resolveLocale } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
 import type { CopyContext } from './context.js'
 import { injectContext } from './inject.js'
@@ -26,7 +26,7 @@ export interface CopyListProps {
  */
 async function CopyList(props: CopyListProps): Promise<React.ReactNode> {
   const runtime = getRuntime()
-  const { locale } = await resolveRouteContext(runtime, props.locale)
+  const locale = await resolveLocale(runtime, props.locale)
 
   const collection = runtime.store.collection(props.collection)
   const session = await runtime.editorSession()

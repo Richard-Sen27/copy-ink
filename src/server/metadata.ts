@@ -1,5 +1,5 @@
 import { getAtPath } from '../core/path-expr.js'
-import { resolveRouteContext } from './route-context.js'
+import { resolveLocale, resolveRouteContext } from './route-context.js'
 import { getRuntime } from './runtime.js'
 
 export interface CopyMetadata {
@@ -16,10 +16,11 @@ export interface CopyMetadata {
  */
 export async function getMetadata(options: { scope?: string; locale?: string } = {}): Promise<CopyMetadata> {
   const runtime = getRuntime()
-  const route = await resolveRouteContext(runtime, options.locale)
-  const scope = options.scope ?? route.scope
+  const scope =
+    options.scope ?? (await resolveRouteContext(runtime, options.locale)).scope
+  const locale = await resolveLocale(runtime, options.locale)
 
-  const content = runtime.store.readWithFallback(scope, route.locale)
+  const content = runtime.store.readWithFallback(scope, locale)
   const meta = content ? getAtPath(content.data, ['meta']) : undefined
 
   if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return {}

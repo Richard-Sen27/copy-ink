@@ -1,6 +1,6 @@
 import { applyListOptions, type CollectionItem, type ListOptions } from '../content/collections.js'
 import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
-import { resolveRouteContext } from './route-context.js'
+import { resolveLocale, resolveRouteContext } from './route-context.js'
 import { getRuntime } from './runtime.js'
 
 export interface CopyReader {
@@ -46,11 +46,15 @@ function toReader(scope: string, locale: string, data: ContentData): CopyReader 
  */
 export async function getCopy(options: GetCopyOptions = {}): Promise<CopyReader> {
   const runtime = getRuntime()
-  const route = await resolveRouteContext(runtime, options.locale)
-  const scope = options.scope ?? route.scope
 
-  const content = runtime.store.readWithFallback(scope, route.locale)
-  return toReader(scope, route.locale, content?.data ?? {})
+  // An explicit scope needs no request context, so a page that supplies one
+  // stays statically prerenderable.
+  const scope =
+    options.scope ?? (await resolveRouteContext(runtime, options.locale)).scope
+  const locale = await resolveLocale(runtime, options.locale)
+
+  const content = runtime.store.readWithFallback(scope, locale)
+  return toReader(scope, locale, content?.data ?? {})
 }
 
 export interface GetItemOptions {
@@ -64,8 +68,8 @@ export async function getItem(
   options: GetItemOptions = {},
 ): Promise<CollectionItem | null> {
   const runtime = getRuntime()
-  const route = await resolveRouteContext(runtime, options.locale)
-  return runtime.store.readCollectionItemWithFallback(collection, slug, route.locale)
+  const locale = await resolveLocale(runtime, options.locale)
+  return runtime.store.readCollectionItemWithFallback(collection, slug, locale)
 }
 
 export interface GetListOptions extends ListOptions {
@@ -78,10 +82,10 @@ export async function getList(
   options: GetListOptions = {},
 ): Promise<CollectionItem[]> {
   const runtime = getRuntime()
-  const route = await resolveRouteContext(runtime, options.locale)
+  const locale = await resolveLocale(runtime, options.locale)
 
   return applyListOptions(
-    runtime.store.listCollectionItems(collection, route.locale),
+    runtime.store.listCollectionItems(collection, locale),
     runtime.store.collection(collection),
     options,
   )
