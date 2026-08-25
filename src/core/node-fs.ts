@@ -29,9 +29,6 @@ export const nodeFs: ContentFs = {
     fs.mkdirSync(path.dirname(p), { recursive: true })
     fs.writeFileSync(p, contents)
   },
-  mkdirp: (p) => {
-    fs.mkdirSync(p, { recursive: true })
-  },
   remove: (p) => {
     fs.rmSync(p, { recursive: true, force: true })
   },

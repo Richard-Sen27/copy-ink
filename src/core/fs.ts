@@ -8,8 +8,8 @@ export interface ContentFs {
   readFile(p: string): string
   readBytes(p: string): Uint8Array
   readdir(p: string): string[]
+  /** Creates parent directories as needed. */
   writeFile(p: string, contents: string | Uint8Array): void
-  mkdirp(p: string): void
   remove(p: string): void
   rename(from: string, to: string): void
 }
@@ -63,9 +63,6 @@ export function memoryFs(initial: Record<string, string | Uint8Array> = {}): Con
     },
     writeFile: (p, contents) => {
       files.set(normalise(p), contents)
-    },
-    mkdirp: () => {
-      // Directories are implied by file paths.
     },
     remove: (p) => {
       const target = normalise(p)

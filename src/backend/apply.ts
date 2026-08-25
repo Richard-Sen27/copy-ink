@@ -212,26 +212,3 @@ export function buildCommitMessage(input: CommitMessageInput): string {
     '',
   ].join('\n')
 }
-
-/** Removes a field and, when it was the last reference, its image file. */
-export function buildFieldDeletion(
-  scope: string,
-  locale: string,
-  field: string,
-  ctx: ApplyContext,
-): FileChange[] {
-  const path = ctx.store.writePathFor(scope, locale)
-  const source = ctx.store.readSourceAt(path)
-  if (source === null) return []
-
-  const doc = parseContentDocument(source, path)
-  if (!deleteDocumentValue(doc, parseFieldPath(field))) return []
-
-  return [
-    {
-      path: ctx.store.toRepoPath(path),
-      content: serialiseDocument(doc),
-      encoding: 'utf-8',
-    },
-  ]
-}

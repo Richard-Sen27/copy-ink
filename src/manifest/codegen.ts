@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from '../config/resolve.js'
 import type { ContentStore } from '../content/store.js'
-import { collectFieldPaths, parseFieldPath } from '../core/path-expr.js'
+import { collectFieldPaths } from '../core/path-expr.js'
 import { safeRead } from './analyse.js'
 import type { Manifest } from './types.js'
 
@@ -102,41 +102,4 @@ ${collectionInterfaces || '    readonly [name: string]: Record<string, unknown>'
 
 export {}
 `
-}
-
-/** Field paths a scope declares, for editor placeholder generation. */
-export function fieldsByScope(
-  manifest: Manifest,
-): Record<string, { fields: string[]; files: string[] }> {
-  const out: Record<string, { fields: Set<string>; files: Set<string> }> = {}
-
-  for (const entry of manifest.entries) {
-    if (entry.field === null || entry.scope === null || entry.collection !== null) continue
-
-    const bucket = out[entry.scope] ?? { fields: new Set(), files: new Set() }
-    out[entry.scope] = bucket
-    bucket.fields.add(entry.field)
-    bucket.files.add(entry.file)
-  }
-
-  return Object.fromEntries(
-    Object.entries(out).map(([scope, bucket]) => [
-      scope,
-      { fields: [...bucket.fields].sort(), files: [...bucket.files].sort() },
-    ]),
-  )
-}
-
-/** Root segment of every field path referenced for a collection. */
-export function collectionFieldsUsed(manifest: Manifest): Record<string, string[]> {
-  const out: Record<string, Set<string>> = {}
-
-  for (const entry of manifest.entries) {
-    if (entry.field === null || entry.collection === null) continue
-    const bucket = out[entry.collection] ?? new Set<string>()
-    out[entry.collection] = bucket
-    bucket.add(parseFieldPath(entry.field)[0]!)
-  }
-
-  return Object.fromEntries(Object.entries(out).map(([name, set]) => [name, [...set].sort()]))
 }

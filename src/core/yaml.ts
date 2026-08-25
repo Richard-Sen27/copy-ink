@@ -1,4 +1,4 @@
-import { Document, Scalar, isDocument, isNode, parseDocument } from 'yaml'
+import { Document, Scalar, isNode, parseDocument } from 'yaml'
 import { CopyInkError } from './errors.js'
 import type { ContentData } from './path-expr.js'
 
@@ -99,8 +99,4 @@ export function createContentDocument(data: ContentData): ContentDocument {
     doc.setIn([key], toNode(value))
   }
   return doc
-}
-
-export function isContentDocument(value: unknown): value is ContentDocument {
-  return isDocument(value)
 }

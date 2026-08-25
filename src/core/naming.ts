@@ -6,9 +6,6 @@ export const RESERVED_ROOT_KEYS = new Set(['meta'])
 /** Underscore-prefixed keys copy-ink assigns meaning to inside a mapping. */
 export const KNOWN_UNDERSCORE_KEYS = new Set(['_type', '_draft', '_order', '_locked'])
 
-/** Reserved names in the content tree that can never be a route segment. */
-export const RESERVED_SEGMENTS = new Set(['_index', '_global', '_collections'])
-
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/
 
 export function isCamelCaseKey(key: string): boolean {
