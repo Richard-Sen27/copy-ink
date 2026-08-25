@@ -1,0 +1,111 @@
+---
+sidebar_position: 9
+title: The editor
+description: What your client sees, how editing and publishing work, and what the toolbar can do.
+---
+
+# The editor
+
+The editor is a separate mode, not a separate site. Your client edits the real
+page, with the real styles, at the real URL.
+
+## How it loads
+
+1. A visitor loads a page → server-rendered plain text, zero editor JS.
+2. The client visits `/admin` and signs in.
+3. With a session present, the editor bundle lazy-loads on subsequent page
+   loads.
+
+Server Components render editing anchors that cost a visitor nothing, because
+they only exist in editor mode:
+
+```html
+<span data-copy-field="heroTitle" data-copy-scope="about">Hello!</span>
+```
+
+## Editing a field
+
+Editing happens through a click-to-open **popover**, not `contenteditable` —
+which fights paste-with-styles, IME input, mobile keyboards and React's
+controlled inputs. The popover gives most of the perceived magic for a fraction
+of the bugs.
+
+- **Text** — a single-line or multiline input, respecting `maxLength`.
+- **Rich text** — a Markdown editor with the [allowed
+  formatting](./rich-text.mdx#the-allowlist) only.
+- **Image** — upload, or paste a URL from an [allowed
+  host](./images.mdx#remote-sources).
+
+A field referenced in JSX but absent from the YAML renders as nothing in
+production and shows a **labelled placeholder** in editor mode, so the client
+has something to click. A [locked field](./content-files.mdx#locking-a-field) is
+visible but not editable.
+
+True in-place editing is a v2 upgrade, not a v1 omission.
+
+## The floating toolbar
+
+| | |
+| --- | --- |
+| **Collections** | List, create, delete, reorder, and hide/publish via `_draft` |
+| **Site map** | Every page with content, for navigating without the nav |
+| **Locale switcher** | Edit another locale of the same page |
+| **Changeset badge** | How many changes are pending |
+| **Publish** | Review and commit |
+
+Item creation is driven entirely by the collection schema: slugs are generated
+from `slugFrom`, checked for uniqueness, and editable before the first save.
+Editing an item happens on the page, by clicking it — the panel is for managing
+which items exist.
+
+## Publishing
+
+Edits accumulate client-side for the whole session and leave as **one commit**.
+There is a before/after diff preview first.
+
+Editing a value back to its original drops the change entirely, so the "3
+changes" badge never overstates.
+
+After publishing, the UI says:
+
+> **Published — live in about 2 minutes.**
+
+Commit → rebuild → deploy takes a while, and unexplained that reads as broken.
+Do not remove that messaging.
+
+### Concurrency
+
+The changeset carries the base commit SHA. If the branch has moved, the write is
+rejected:
+
+> Someone else changed this page — reload.
+
+There is no merging in v1. For a single-client site this effectively never
+fires; for a site where two people edit at once, it fires and it is the honest
+outcome.
+
+### Losing work
+
+Optimistic state survives navigation within a session. A full reload loses it,
+and the editor warns before one.
+
+## What a client can and cannot do
+
+| Can | Cannot |
+| --- | --- |
+| Edit any unlocked field on any page | Create pages |
+| Create, reorder, hide and delete collection items | Change a slug after the first save |
+| Upload images and paste allowed remote URLs | Add an image host |
+| Switch locale and edit translations | Edit locked fields |
+| Publish, once, per session's worth of changes | Merge concurrent edits |
+
+The line is: the client edits on the real page, and never creates pages.
+
+## Briefing your client
+
+Three things are worth saying out loud when you hand a site over:
+
+1. **Changes go live a couple of minutes after Publish.** Not instantly.
+2. **Nothing is saved until Publish.** Reloading loses pending edits.
+3. **If it says someone else changed this page, reload and redo.** It is not
+   lost data; it is a refusal to overwrite.
