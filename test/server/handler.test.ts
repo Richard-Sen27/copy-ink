@@ -1,0 +1,318 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AuthProvider } from '../../src/auth/types.js'
+import type { ContentBackend } from '../../src/backend/types.js'
+import { createCopyInkHandler, safeReturnPath } from '../../src/server/handler.js'
+import { resetRuntime, type CopyInkRuntime } from '../../src/server/runtime.js'
+import { resetServices, setServices } from '../../src/server/services.js'
+import { SESSION_COOKIE } from '../../src/server/session.js'
+import { createTestRuntime, testUser } from '../helpers/runtime.js'
+
+const ORIGIN = 'https://site.test'
+
+let runtime: CopyInkRuntime
+let handler: ReturnType<typeof createCopyInkHandler>
+let backend: ContentBackend & { commit: ReturnType<typeof vi.fn> }
+let auth: AuthProvider
+
+function makeBackend() {
+  return {
+    name: 'fake',
+    read: vi.fn(async () => new Uint8Array()),
+    list: vi.fn(async () => []),
+    headSha: vi.fn(async () => 'head-sha'),
+    commit: vi.fn(async () => ({ ok: true as const, sha: 'new-commit', url: 'https://gh/c' })),
+  }
+}
+
+function request(
+  path: string,
+  init: RequestInit & { sessionId?: string } = {},
+): Request {
+  const headers = new Headers(init.headers)
+  if (init.sessionId) headers.set('cookie', `${SESSION_COOKIE}=${init.sessionId}`)
+  return new Request(`${ORIGIN}/api/copy-ink${path}`, { ...init, headers })
+}
+
+beforeEach(() => {
+  runtime = createTestRuntime({ path: '/' })
+  backend = makeBackend()
+  auth = {
+    id: 'fake',
+    authorizeUrl: ({ state }) => `https://forge.test/authorize?state=${state}`,
+    exchange: vi.fn(async () => ({ token: 'tok', user: testUser })),
+    getUser: vi.fn(async () => testUser),
+  }
+  setServices({ backend, auth })
+  handler = createCopyInkHandler()
+})
+
+afterEach(() => {
+  resetServices()
+  resetRuntime()
+  vi.restoreAllMocks()
+})
+
+const signedIn = (): string => runtime.sessions.create(testUser, 'tok').id
+
+describe('safeReturnPath', () => {
+  it.each([
+    [null, '/'],
+    ['/about', '/about'],
+    ['https://evil.test', '/'],
+    ['//evil.test', '/'],
+    ['javascript:alert(1)', '/'],
+  ])('%o -> %o', (input, expected) => {
+    expect(safeReturnPath(input)).toBe(expected)
+  })
+})
+
+describe('routing', () => {
+  it('404s an unknown route', async () => {
+    const response = await handler.GET(request('/nope'))
+    expect(response.status).toBe(404)
+  })
+})
+
+describe('authorisation', () => {
+  it('reports no session when the cookie is absent', async () => {
+    const response = await handler.GET(request('/session'))
+    expect(await response.json()).toEqual({ session: null })
+  })
+
+  it('never returns the forge token to the browser', async () => {
+    const response = await handler.GET(request('/session', { sessionId: signedIn() }))
+    expect(await response.text()).not.toContain('tok')
+  })
+
+  it.each(['/content?scope=&locale=en', '/collections?collection=posts&locale=en', '/sitemap?locale=en'])(
+    '401s %s without a session',
+    async (path) => {
+      const response = await handler.GET(request(path))
+      expect(response.status).toBe(401)
+      expect((await response.json()).code).toBe('NOT_AUTHENTICATED')
+    },
+  )
+
+  it('403s a signed-in user who is not on the allowlist', async () => {
+    const id = runtime.sessions.create({ ...testUser, login: 'mallory', email: 'm@evil.test' }, 'tok').id
+    const response = await handler.GET(request('/content?scope=&locale=en', { sessionId: id }))
+
+    expect(response.status).toBe(403)
+    expect((await response.json()).code).toBe('NOT_AUTHORISED')
+  })
+
+  it('401s a publish without a session, before touching the backend', async () => {
+    const response = await handler.POST(
+      request('/publish', { method: 'POST', body: JSON.stringify({ changes: [], baseSha: null }) }),
+    )
+
+    expect(response.status).toBe(401)
+    expect(backend.commit).not.toHaveBeenCalled()
+  })
+})
+
+describe('content endpoints', () => {
+  it('returns a scope’s parsed data', async () => {
+    const response = await handler.GET(request('/content?scope=about&locale=en', { sessionId: signedIn() }))
+    const body = await response.json()
+
+    expect(body.exists).toBe(true)
+    expect(body.data.heroTitle).toBe('About us')
+  })
+
+  it('reports a scope with no file rather than erroring', async () => {
+    const response = await handler.GET(request('/content?scope=ghost&locale=en', { sessionId: signedIn() }))
+    expect(await response.json()).toMatchObject({ exists: false, data: {} })
+  })
+
+  it('reads a collection item by its scope path', async () => {
+    const response = await handler.GET(
+      request('/content?scope=_collections%2Fposts%2Fhello-world&locale=en', { sessionId: signedIn() }),
+    )
+
+    expect((await response.json()).data.title).toBe('Hello world')
+  })
+
+  it('rejects an undeclared locale', async () => {
+    const response = await handler.GET(request('/content?scope=&locale=fr', { sessionId: signedIn() }))
+    expect(response.status).toBe(400)
+    expect((await response.json()).code).toBe('UNKNOWN_LOCALE')
+  })
+
+  it('lists collection items including drafts, for the editor', async () => {
+    const response = await handler.GET(
+      request('/collections?collection=posts&locale=en', { sessionId: signedIn() }),
+    )
+    const body = await response.json()
+
+    expect(body.collection).toMatchObject({ name: 'posts', slugFrom: 'title' })
+    expect(body.items.map((item: { slug: string }) => item.slug)).toContain('hidden')
+  })
+
+  it('rejects an unknown collection', async () => {
+    const response = await handler.GET(
+      request('/collections?collection=ghosts&locale=en', { sessionId: signedIn() }),
+    )
+    expect((await response.json()).code).toBe('UNKNOWN_COLLECTION')
+  })
+
+  it('lists page scopes for the site map', async () => {
+    const response = await handler.GET(request('/sitemap?locale=en', { sessionId: signedIn() }))
+    const scopes = (await response.json()).scopes.map((entry: { scope: string }) => entry.scope)
+
+    expect(scopes).toContain('about')
+    expect(scopes).toContain('contact')
+  })
+})
+
+describe('publishing', () => {
+  const publish = (body: unknown, sessionId?: string) =>
+    handler.POST(
+      request('/publish', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        ...(sessionId ? { sessionId } : {}),
+      }),
+    )
+
+  it('commits the changeset and returns the commit', async () => {
+    const response = await publish(
+      {
+        baseSha: 'head-sha',
+        changes: [
+          { kind: 'field', scope: 'about', locale: 'en', field: 'heroTitle', before: 'About us', after: 'New' },
+        ],
+      },
+      signedIn(),
+    )
+
+    expect(await response.json()).toMatchObject({ ok: true, commitSha: 'new-commit' })
+
+    const [files, baseSha, message, author] = backend.commit.mock.calls[0]!
+    expect(files).toHaveLength(1)
+    expect(baseSha).toBe('head-sha')
+    expect(message).toContain('content: update about')
+    expect(message).toContain('Co-authored-by: Jane Client <jane@example.com>')
+    expect(author).toEqual({ name: 'Jane Client', email: 'jane@example.com' })
+  })
+
+  it('rejects an empty changeset', async () => {
+    const response = await publish({ baseSha: null, changes: [] }, signedIn())
+    expect(response.status).toBe(400)
+    expect(backend.commit).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a stale base as 409 so the editor can say to reload', async () => {
+    backend.commit.mockResolvedValueOnce({
+      ok: false,
+      code: 'STALE_BASE',
+      error: 'The branch has moved since this session started.',
+    })
+
+    const response = await publish(
+      {
+        baseSha: 'old',
+        changes: [{ kind: 'field', scope: 'about', locale: 'en', field: 'heroTitle', before: null, after: 'x' }],
+      },
+      signedIn(),
+    )
+
+    expect(response.status).toBe(409)
+    expect((await response.json()).code).toBe('STALE_BASE')
+  })
+
+  it('reports a backend failure as 502', async () => {
+    backend.commit.mockResolvedValueOnce({ ok: false, code: 'BACKEND_ERROR', error: 'boom' })
+
+    const response = await publish(
+      {
+        baseSha: null,
+        changes: [{ kind: 'field', scope: 'about', locale: 'en', field: 'heroTitle', before: null, after: 'x' }],
+      },
+      signedIn(),
+    )
+
+    expect(response.status).toBe(502)
+  })
+})
+
+describe('sign-in flow', () => {
+  it('redirects to the provider and remembers state and return path', async () => {
+    const response = await handler.GET(request('/auth/signin?next=%2Fabout'))
+
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toContain('https://forge.test/authorize?state=')
+
+    const cookies = response.headers.getSetCookie().join('; ')
+    expect(cookies).toContain('copy-ink-oauth-state=')
+    expect(cookies).toContain('copy-ink-return-to=%2Fabout')
+    expect(cookies).toContain('HttpOnly')
+  })
+
+  it('refuses an off-site return path', async () => {
+    const response = await handler.GET(request('/auth/signin?next=https%3A%2F%2Fevil.test'))
+    expect(response.headers.getSetCookie().join('; ')).toContain('copy-ink-return-to=%2F;')
+  })
+
+  it('rejects a callback with no state', async () => {
+    const response = await handler.GET(request('/auth/callback?code=abc'))
+    expect(response.status).toBe(401)
+  })
+
+  it('rejects a callback whose state does not match the cookie', async () => {
+    const response = await handler.GET(
+      request('/auth/callback?code=abc&state=forged', {
+        headers: { cookie: 'copy-ink-oauth-state=real' },
+      }),
+    )
+
+    expect(response.status).toBe(401)
+    expect((await response.json()).error).toMatch(/could not be verified/i)
+  })
+
+  it('rejects a callback with no code', async () => {
+    const response = await handler.GET(
+      request('/auth/callback?state=s', { headers: { cookie: 'copy-ink-oauth-state=s' } }),
+    )
+    expect(response.status).toBe(401)
+  })
+
+  it('creates a session and redirects on success', async () => {
+    const response = await handler.GET(
+      request('/auth/callback?code=abc&state=s', {
+        headers: { cookie: 'copy-ink-oauth-state=s; copy-ink-return-to=/about' },
+      }),
+    )
+
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('/about')
+
+    const cookies = response.headers.getSetCookie().join('; ')
+    expect(cookies).toContain(`${SESSION_COOKIE}=`)
+    expect(cookies).toContain('HttpOnly')
+    expect(runtime.sessions.size()).toBe(1)
+  })
+
+  it('refuses a user who is not on the allowlist', async () => {
+    ;(auth.exchange as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      token: 'tok',
+      user: { ...testUser, login: 'mallory', email: 'm@evil.test' },
+    })
+
+    const response = await handler.GET(
+      request('/auth/callback?code=abc&state=s', { headers: { cookie: 'copy-ink-oauth-state=s' } }),
+    )
+
+    expect(response.status).toBe(403)
+    expect(runtime.sessions.size()).toBe(0)
+  })
+
+  it('destroys the session and clears the cookie on sign-out', async () => {
+    const id = signedIn()
+    const response = await handler.POST(request('/auth/signout', { method: 'POST', sessionId: id }))
+
+    expect(await response.json()).toEqual({ ok: true })
+    expect(runtime.sessions.get(id)).toBeNull()
+    expect(response.headers.getSetCookie().join('; ')).toContain('Max-Age=0')
+  })
+})

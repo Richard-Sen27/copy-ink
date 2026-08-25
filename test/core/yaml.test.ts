@@ -4,6 +4,7 @@ import {
   createContentDocument,
   deleteDocumentValue,
   getDocumentValue,
+  getPlainValue,
   hasDocumentValue,
   parseContent,
   parseContentDocument,
@@ -109,6 +110,27 @@ describe('document round-tripping', () => {
     const doc = parseContentDocument(SOURCE)
     expect(deleteDocumentValue(doc, ['hero', 'cta'])).toBe(true)
     expect(parseContent(serialiseDocument(doc)).hero).toEqual({ subtitle: 'We make things.' })
+  })
+
+  it('reads a mapping as plain JavaScript, not as a live YAML node', () => {
+    const doc = parseContentDocument(SOURCE)
+
+    // getDocumentValue hands back the parser's node, whose enumerable fields
+    // are internals; spreading it would write those internals to the file.
+    expect(Object.keys(getDocumentValue(doc, ['aboutImg']) as object)).toContain('items')
+
+    expect(getPlainValue(doc, ['aboutImg'])).toEqual({
+      _type: 'image',
+      src: 'about.png',
+      alt: 'The team at work',
+      width: 1200,
+      height: 800,
+    })
+  })
+
+  it('reads a scalar path plainly', () => {
+    expect(getPlainValue(parseContentDocument(SOURCE), ['heroTitle'])).toBe('Hello!')
+    expect(getPlainValue(parseContentDocument(SOURCE), ['nope'])).toBeUndefined()
   })
 
   it('refuses to replace the whole document by path', () => {

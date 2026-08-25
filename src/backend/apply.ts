@@ -5,7 +5,7 @@ import { parseFieldPath } from '../core/path-expr.js'
 import {
   createContentDocument,
   deleteDocumentValue,
-  getDocumentValue,
+  getPlainValue,
   parseContentDocument,
   serialiseDocument,
   setDocumentValue,
@@ -26,7 +26,9 @@ interface PendingDocument {
 
 function imageNodeFor(change: ImageChange, existing: unknown): Record<string, unknown> {
   const previous =
-    typeof existing === 'object' && existing !== null ? (existing as Record<string, unknown>) : {}
+    typeof existing === 'object' && existing !== null && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {}
 
   const node: Record<string, unknown> = {
     ...previous,
@@ -83,7 +85,7 @@ export function buildFileChanges(
         const doc = loadDocument(path)
         const segments = parseFieldPath(change.field)
 
-        setDocumentValue(doc, segments, imageNodeFor(change, getDocumentValue(doc, segments)))
+        setDocumentValue(doc, segments, imageNodeFor(change, getPlainValue(doc, segments)))
 
         // The image and the YAML that references it land in the same commit.
         if (change.data !== '' && change.path !== '') {

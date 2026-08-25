@@ -1,4 +1,4 @@
-import { Document, Scalar, isDocument, parseDocument } from 'yaml'
+import { Document, Scalar, isDocument, isNode, parseDocument } from 'yaml'
 import { CopyInkError } from './errors.js'
 import type { ContentData } from './path-expr.js'
 
@@ -51,6 +51,18 @@ function toNode(value: unknown): unknown {
 export function getDocumentValue(doc: ContentDocument, segments: readonly string[]): unknown {
   if (segments.length === 0) return documentToData(doc)
   return doc.getIn(segments as unknown[])
+}
+
+/**
+ * Reads a path as plain JavaScript.
+ *
+ * `getIn` hands back live YAML nodes, which look like objects but expose the
+ * parser's internals rather than the mapping's entries — spreading one loses
+ * the data and writes the internals back to the file.
+ */
+export function getPlainValue(doc: ContentDocument, segments: readonly string[]): unknown {
+  const value = getDocumentValue(doc, segments)
+  return isNode(value) ? value.toJS(doc as Document) : value
 }
 
 export function hasDocumentValue(doc: ContentDocument, segments: readonly string[]): boolean {
