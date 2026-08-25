@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/resolve.js'
 import type { ContentStore } from '../content/store.js'
 import { collectFieldPaths, parseFieldPath } from '../core/path-expr.js'
+import { safeRead } from './analyse.js'
 import type { Manifest } from './types.js'
 
 export const TYPES_FILENAME = 'copy-ink-env.d.ts'
@@ -53,7 +54,7 @@ export function generateTypes(options: CodegenOptions): string {
     for (const scopeEntry of store.listScopes(locale)) {
       scopes.add(scopeEntry.scope)
 
-      const content = store.read(scopeEntry.scope, locale)
+      const content = safeRead(store, scopeEntry.scope, locale)
       if (!content) continue
 
       for (const path of collectFieldPaths(content.data)) {

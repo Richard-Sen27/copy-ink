@@ -1,6 +1,7 @@
 import { isImageNode, isRemoteSrc } from '../../core/images.js'
 import { issue, type Issue } from '../../core/errors.js'
 import { isPlainObject } from '../../core/path-expr.js'
+import { safeRead } from '../../manifest/analyse.js'
 import type { Command, CommandResult } from './shared.js'
 
 /** Every image node anywhere in a parsed document. */
@@ -39,7 +40,7 @@ export function findOrphans(ctx: Parameters<Command>[0]): string[] {
 
   for (const locale of config.locales) {
     for (const entry of store.listScopes(locale)) {
-      const content = store.read(entry.scope, locale)
+      const content = safeRead(store, entry.scope, locale)
       if (!content) continue
 
       for (const node of collectImageNodes(content.data)) {

@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from '../config/resolve.js'
-import type { ContentStore } from '../content/store.js'
-import { issue, type Issue } from '../core/errors.js'
+import type { ContentStore, ScopeContent } from '../content/store.js'
+import { isCopyInkError, issue, type Issue } from '../core/errors.js'
 import { validateContentKeys } from '../core/naming.js'
 import { collectFieldPaths, getAtPath, parseFieldPath } from '../core/path-expr.js'
 import type { Manifest, ManifestEntry } from './types.js'
@@ -13,6 +13,36 @@ export interface AnalyseOptions {
 
 const isPageEntry = (entry: ManifestEntry): boolean =>
   entry.field !== null && entry.scope !== null && entry.collection === null
+
+/** Where a value for this scope would be written, or null if that is ambiguous. */
+function safeWritePath(store: ContentStore, scope: string, locale: string): string | null {
+  try {
+    return store.toRepoPath(store.writePathFor(scope, locale))
+  } catch (cause) {
+    if (isCopyInkError(cause)) return null
+    throw cause
+  }
+}
+
+/**
+ * Reads a scope without letting a structural problem abort the whole run.
+ *
+ * A scope that resolves to two files throws, and reporting that is exactly what
+ * `copy-ink check` is for — so the analysers skip it and let the dedicated
+ * check name it, rather than crashing on the first bad file.
+ */
+export function safeRead(
+  store: ContentStore,
+  scope: string,
+  locale: string,
+): ScopeContent | null {
+  try {
+    return store.read(scope, locale)
+  } catch (cause) {
+    if (isCopyInkError(cause)) return null
+    throw cause
+  }
+}
 
 /** Fields referenced from JSX but absent from every locale's YAML. */
 export function analyseMissingKeys(options: AnalyseOptions): Issue[] {
@@ -29,17 +59,21 @@ export function analyseMissingKeys(options: AnalyseOptions): Issue[] {
 
     const locales = entry.locale ? [entry.locale] : config.locales
     const present = locales.filter((locale) => {
-      const content = store.read(entry.scope!, locale)
+      const content = safeRead(store, entry.scope!, locale)
       return content !== null && getAtPath(content.data, parseFieldPath(entry.field!)) !== undefined
     })
 
     if (present.length === 0) {
+      const target = safeWritePath(store, entry.scope!, config.defaultLocale)
+
       out.push(
         issue('error', 'missing-key', `"${entry.field}" is not defined in "${entry.scope || '/'}".`, {
           file: entry.file,
           line: entry.line,
           column: entry.column,
-          hint: `Add it to ${store.toRepoPath(store.writePathFor(entry.scope!, config.defaultLocale))}, or the editor will only ever show a placeholder.`,
+          hint: target
+            ? `Add it to ${target}, or the editor will only ever show a placeholder.`
+            : 'Add it to the content file for this scope, or the editor will only ever show a placeholder.',
         }),
       )
     }
@@ -94,7 +128,7 @@ export function analyseDeadKeys(options: AnalyseOptions): Issue[] {
 
   for (const locale of config.locales) {
     for (const scopeEntry of store.listScopes(locale)) {
-      const content = store.read(scopeEntry.scope, locale)
+      const content = safeRead(store, scopeEntry.scope, locale)
       if (!content) continue
 
       for (const path of collectFieldPaths(content.data)) {
@@ -128,7 +162,7 @@ export function analyseContent(options: Omit<AnalyseOptions, 'manifest'>): Issue
 
   for (const locale of config.locales) {
     for (const entry of store.listScopes(locale)) {
-      const content = store.read(entry.scope, locale)
+      const content = safeRead(store, entry.scope, locale)
       if (!content) continue
 
       out.push(
@@ -207,7 +241,7 @@ export function analyseLocaleParity(options: Omit<AnalyseOptions, 'manifest'>): 
 
   for (const locale of config.locales) {
     for (const entry of store.listScopes(locale)) {
-      const content = store.read(entry.scope, locale)
+      const content = safeRead(store, entry.scope, locale)
       if (!content) continue
 
       const fields = byScope.get(entry.scope) ?? new Map<string, Set<string>>()

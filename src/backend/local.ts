@@ -1,5 +1,5 @@
 import type { ContentFs } from '../core/fs.js'
-import type { CommitResult, ContentBackend, FileChange } from './types.js'
+import type { CommitAuthor, CommitResult, ContentBackend, FileChange } from './types.js'
 
 export interface LocalBackendOptions {
   readonly root: string
@@ -56,7 +56,17 @@ export class LocalBackend implements ContentBackend {
     return null
   }
 
-  async commit(changes: readonly FileChange[]): Promise<CommitResult> {
+  /**
+   * `baseSha`, `message` and `author` are accepted to satisfy `ContentBackend`
+   * but have nowhere to go: writing to the working tree makes no commit, so
+   * there is nothing to race against and nothing to attribute.
+   */
+  async commit(
+    changes: readonly FileChange[],
+    _baseSha?: string | null,
+    _message?: string,
+    _author?: CommitAuthor,
+  ): Promise<CommitResult> {
     for (const change of changes) {
       const target = join(this.root, change.path)
 
