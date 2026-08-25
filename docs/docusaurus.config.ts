@@ -1,4 +1,4 @@
-import {themes as prismThemes} from 'prism-react-renderer';
+import type {PrismTheme} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
@@ -7,6 +7,40 @@ import type * as Preset from '@docusaurus/preset-classic';
 const organizationName = 'Richard-Sen27';
 const projectName = 'copy-ink';
 const repoUrl = `https://github.com/${organizationName}/${projectName}`;
+
+// Syntax colours tuned to the site palette: neutral surfaces, no italics, and
+// the same hues in both modes so a snippet reads the same either way.
+const codeThemeLight: PrismTheme = {
+  plain: {color: '#171717', backgroundColor: '#fafafa'},
+  styles: [
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: '#8f8f8f'}},
+    {types: ['punctuation', 'operator'], style: {color: '#666666'}},
+    {types: ['keyword', 'selector', 'important', 'atrule'], style: {color: '#cf222e'}},
+    {types: ['string', 'char', 'attr-value', 'regex'], style: {color: '#0a3069'}},
+    {types: ['function', 'class-name', 'maybe-class-name'], style: {color: '#8250df'}},
+    {types: ['number', 'boolean', 'constant', 'symbol'], style: {color: '#0550ae'}},
+    {types: ['tag', 'builtin'], style: {color: '#116329'}},
+    {types: ['attr-name', 'property', 'variable'], style: {color: '#0550ae'}},
+    {types: ['deleted'], style: {color: '#82071e'}},
+    {types: ['inserted'], style: {color: '#116329'}},
+  ],
+};
+
+const codeThemeDark: PrismTheme = {
+  plain: {color: '#e6e6e6', backgroundColor: '#111111'},
+  styles: [
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: '#7d7d7d'}},
+    {types: ['punctuation', 'operator'], style: {color: '#a1a1a1'}},
+    {types: ['keyword', 'selector', 'important', 'atrule'], style: {color: '#ff7b72'}},
+    {types: ['string', 'char', 'attr-value', 'regex'], style: {color: '#a5d6ff'}},
+    {types: ['function', 'class-name', 'maybe-class-name'], style: {color: '#d2a8ff'}},
+    {types: ['number', 'boolean', 'constant', 'symbol'], style: {color: '#79c0ff'}},
+    {types: ['tag', 'builtin'], style: {color: '#7ee787'}},
+    {types: ['attr-name', 'property', 'variable'], style: {color: '#79c0ff'}},
+    {types: ['deleted'], style: {color: '#ffa198'}},
+    {types: ['inserted'], style: {color: '#7ee787'}},
+  ],
+};
 
 const config: Config = {
   title: 'copy-ink',
@@ -32,6 +66,25 @@ const config: Config = {
     defaultLocale: 'en',
     locales: ['en'],
   },
+
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'preconnect',
+        href: 'https://fonts.gstatic.com',
+        crossorigin: 'anonymous',
+      },
+    },
+  ],
+
+  stylesheets: [
+    'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap',
+  ],
 
   presets: [
     [
@@ -68,6 +121,11 @@ const config: Config = {
     colorMode: {
       respectPrefersColorScheme: true,
     },
+    docs: {
+      sidebar: {
+        hideable: true,
+      },
+    },
     navbar: {
       title: 'copy-ink',
       logo: {
@@ -93,13 +151,14 @@ const config: Config = {
         },
         {
           href: repoUrl,
-          label: 'GitHub',
           position: 'right',
+          className: 'header-github-link',
+          'aria-label': 'GitHub repository',
         },
       ],
     },
     footer: {
-      style: 'dark',
+      style: 'light',
       links: [
         {
           title: 'Learn',
@@ -129,8 +188,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Richard Senger. MIT licensed.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: codeThemeLight,
+      darkTheme: codeThemeDark,
       additionalLanguages: ['bash', 'diff', 'json', 'yaml'],
     },
   } satisfies Preset.ThemeConfig,

@@ -39,6 +39,16 @@ Build and deployment → Source: GitHub Actions**. The site is then served at
 https://Richard-Sen27.github.io/copy-ink/, which is what `url` and `baseUrl` in
 `docusaurus.config.ts` assume.
 
+## Styling
+
+The theme is Docusaurus' classic preset with Infima re-tokenised in
+[`src/css/custom.css`](./src/css/custom.css) — surfaces, borders and text all
+derive from the `--ci-*` variables at the top of that file, so a palette change
+is a handful of lines. Code block colours are the two Prism themes defined in
+[`docusaurus.config.ts`](./docusaurus.config.ts); the landing page has its own
+CSS modules under [`src/pages`](./src/pages) and
+[`src/components`](./src/components).
+
 ## Writing docs
 
 Pages are MDX files under [`docs/`](./docs). The sidebar is generated from the
