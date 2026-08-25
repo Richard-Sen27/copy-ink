@@ -51,16 +51,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Build on a current Node: the dev toolchain does not run on the floor
+      # version (TypeScript 7 ships an extensionless bin that Node 20.9 will not
+      # load from a "type": "module" package). What has to work on the floor is
+      # the published artifact, not the compiler that produced it.
       - uses: actions/setup-node@v4
         with:
-          # The `engines.node` floor, which matches Next 16's own requirement.
-          node-version: '20.9.0'
+          node-version: '22'
           cache: npm
 
       - run: npm ci
 
       - name: Build
         run: npm run build
+
+      - uses: actions/setup-node@v4
+        with:
+          # The `engines.node` floor, which matches Next 16's own requirement.
+          node-version: '20.9.0'
 
       - name: Load every published entry point
         run: |
