@@ -57,8 +57,9 @@ const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/
 const HOSTNAME = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
 const REPO_SLUG = /^[\w.-]+\/[\w.-]+$/
 
+/** `caseStudies` -> `Case studies`, matching the sentence case used in labels. */
 function prettifyKey(key: string): string {
-  const spaced = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  const spaced = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
