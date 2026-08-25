@@ -293,7 +293,24 @@ describe('doctor', () => {
     expect(codes).toContain('middleware-missing')
     expect(codes).toContain('setup-missing')
     expect(codes).toContain('scripts-missing')
+    expect(codes).toContain('handler-missing')
     expect(result.exitCode).toBe(1)
+  })
+
+  it('catches a route handler mounted without its runtime', async () => {
+    // A route handler is a separate entry point, so the layout importing the
+    // setup module does not register anything for it — this fails at request
+    // time rather than at build time, which is exactly what doctor is for.
+    const ctx = makeContext({
+      'site/app/api/copy-ink/[...copyInk]/route.ts':
+        "import { createCopyInkHandler } from 'copy-ink/server'\nexport const { GET, POST } = createCopyInkHandler()\n",
+    })
+
+    const result = await doctor(ctx, noArgs)
+    const handler = result.issues.find((entry) => entry.code === 'handler-not-wired')
+
+    expect(handler?.severity).toBe('error')
+    expect(handler?.hint).toContain('createCopyInkHandler(copyInk)')
   })
 
   it('is satisfied once the project is wired up', async () => {
@@ -303,6 +320,8 @@ describe('doctor', () => {
         "import { setupCopyInk } from 'copy-ink/server'\nexport default setupCopyInk({})\n",
       'site/app/layout.tsx':
         "import { CopyInkScripts } from 'copy-ink/server'\nexport default () => <CopyInkScripts />\n",
+      'site/app/api/copy-ink/[...copyInk]/route.ts':
+        "import { createCopyInkHandler } from 'copy-ink/server'\nimport copyInk from '../../../../copy-ink.setup'\nexport const { GET, POST } = createCopyInkHandler(copyInk)\n",
       'site/next.config.mjs':
         "import hosts from './.copy-ink/image-hosts.json' with { type: 'json' }\nexport default { images: { remotePatterns: hosts } }\n",
       'site/tsconfig.json': '{ "include": ["app", ".copy-ink"] }',

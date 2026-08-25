@@ -1,3 +1,4 @@
+import { LOCAL_AUTH_ID } from '../auth/local.js'
 import { isAllowed } from '../auth/types.js'
 import { buildCommitMessage, buildFileChanges } from '../backend/apply.js'
 import { CopyInkError, isCopyInkError } from '../core/errors.js'
@@ -59,6 +60,11 @@ function subPath(url: URL, apiPath: string): string {
   return url.pathname.startsWith(apiPath) ? url.pathname.slice(apiPath.length) || '/' : url.pathname
 }
 
+/** Local dev signs itself in, so there is no identity to check against a list. */
+function allowlistFor(runtime: CopyInkRuntime): readonly string[] | null {
+  return getServices(runtime).auth?.id === LOCAL_AUTH_ID ? null : runtime.config.auth.allowlist
+}
+
 async function requireSession(
   request: Request,
   runtime: CopyInkRuntime,
@@ -70,7 +76,8 @@ async function requireSession(
     throw new CopyInkError('NOT_AUTHENTICATED', 'Sign in to continue.')
   }
 
-  if (!isAllowed(session.user, runtime.config.auth.allowlist)) {
+  const allowlist = allowlistFor(runtime)
+  if (allowlist && !isAllowed(session.user, allowlist)) {
     throw new CopyInkError('NOT_AUTHORISED', 'This account is not on the editor allowlist.')
   }
 
@@ -97,13 +104,20 @@ export interface CopyInkRouteHandlers {
  * Mount at `app/api/copy-ink/[...copyInk]/route.ts`:
  *
  * ```ts
- * export const { GET, POST } = createCopyInkHandler()
+ * import { createCopyInkHandler } from 'copy-ink/server'
+ * import copyInk from '@/copy-ink.setup'
+ *
+ * export const { GET, POST } = createCopyInkHandler(copyInk)
  * export const runtime = 'nodejs'
  * ```
+ *
+ * Pass the runtime explicitly. A route handler is its own entry point with its
+ * own module graph, so the root layout importing the setup module does not
+ * register anything here.
  */
-export function createCopyInkHandler(): CopyInkRouteHandlers {
+export function createCopyInkHandler(instance?: CopyInkRuntime): CopyInkRouteHandlers {
   const handle = async (request: Request): Promise<Response> => {
-    const runtime = getRuntime()
+    const runtime = instance ?? getRuntime()
     const url = new URL(request.url)
     const path = subPath(url, runtime.config.apiPath)
 
@@ -181,7 +195,8 @@ async function callback(request: Request, runtime: CopyInkRuntime, url: URL): Pr
   const redirectUri = `${url.origin}${runtime.config.apiPath}/auth/callback`
   const { token, user } = await auth.exchange({ code, redirectUri })
 
-  if (!isAllowed(user, runtime.config.auth.allowlist)) {
+  const allowlist = allowlistFor(runtime)
+  if (allowlist && !isAllowed(user, allowlist)) {
     throw new CopyInkError(
       'NOT_AUTHORISED',
       `${user.login} is not on the editor allowlist for this site.`,

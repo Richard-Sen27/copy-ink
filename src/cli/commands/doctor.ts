@@ -91,6 +91,33 @@ export const doctor: Command = async (ctx): Promise<CommandResult> => {
     lines.push(`Setup: ${setupFile}`)
   }
 
+  const handlerFile = sources.find((file) =>
+    ctx.fs.readFile(`${ctx.root}/${file}`).includes('createCopyInkHandler'),
+  )
+
+  if (!handlerFile) {
+    issues.push(
+      issue('error', 'handler-missing', 'Nothing mounts createCopyInkHandler().', {
+        hint: `Add app${ctx.config.apiPath}/[...copyInk]/route.ts — sign-in and publishing both go through it.`,
+      }),
+    )
+  } else {
+    const handlerSource = ctx.fs.readFile(`${ctx.root}/${handlerFile}`)
+
+    // A route handler is its own entry point, so the layout's setup import
+    // never reaches it. Without the runtime it fails at request time, not build.
+    if (/createCopyInkHandler\(\s*\)/.test(handlerSource) && !handlerSource.includes('setup')) {
+      issues.push(
+        issue('error', 'handler-not-wired', `${handlerFile} calls createCopyInkHandler() with no runtime.`, {
+          file: handlerFile,
+          hint: 'Pass the value setupCopyInk() returned: createCopyInkHandler(copyInk). A route handler does not share the root layout module graph.',
+        }),
+      )
+    } else {
+      lines.push(`Route handler: ${handlerFile}`)
+    }
+  }
+
   const scriptsFile = sources.find((file) =>
     ctx.fs.readFile(`${ctx.root}/${file}`).includes('CopyInkScripts'),
   )

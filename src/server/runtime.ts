@@ -101,7 +101,12 @@ export function getRuntime(): CopyInkRuntime {
   if (!current) {
     throw new CopyInkError(
       'NOT_SET_UP',
-      'copy-ink has not been set up. Call setupCopyInk(config) at module scope in a module your root layout imports.',
+      [
+        'copy-ink has not been set up.',
+        'Call setupCopyInk(config) at module scope in a module your root layout imports,',
+        'and pass its result to createCopyInkHandler(copyInk) — a route handler is a separate',
+        'entry point and does not share the layout module graph.',
+      ].join(' '),
     )
   }
   return current
