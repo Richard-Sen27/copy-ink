@@ -1,43 +1,40 @@
-# Website
+# copy-ink documentation
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+The [copy-ink](https://github.com/Richard-Sen27/copy-ink) documentation site,
+built with [Docusaurus](https://docusaurus.io/).
 
-## Installation
+It lives in this repository but is its own npm project, so it keeps its own
+`package.json` and never touches the library's dependency tree.
 
-```bash
+## Local development
+
+```sh
+cd docs
 npm install
+npm start
 ```
 
-**Note**: feel free to use the package manager of your choice.
-
-## Local Development
-
-```bash
-npm run start
-```
-
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+`npm start` serves the site at http://localhost:3000 with hot reload.
 
 ## Build
 
-```bash
-npm run build
+```sh
+npm run build      # static site into docs/build
+npm run serve      # serve that build locally
+npm run typecheck  # type-check the site's own TypeScript
 ```
 
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
+`onBrokenLinks` is set to `throw`, so `npm run build` fails on a dead internal
+link. That is the check worth running before pushing.
 
 ## Deployment
 
-Using SSH:
+Pushing to `main` deploys to GitHub Pages via
+[`.github/workflows/docs.yml`](../.github/workflows/docs.yml). Nothing needs to
+be run by hand.
 
-```bash
-USE_SSH=true npm run deploy
-```
+## Writing docs
 
-Not using SSH:
-
-```bash
-GIT_USER=<Your GitHub username> npm run deploy
-```
-
-If you are using GitHub Pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+Pages are MDX files under [`docs/`](./docs). The sidebar is generated from the
+folder structure — ordering comes from `sidebar_position` in a page's front
+matter and from `_category_.json` in each directory.

@@ -5,51 +5,75 @@ import styles from './styles.module.css';
 
 type FeatureItem = {
   title: string;
-  Svg: React.ComponentType<React.ComponentProps<'svg'>>;
   description: ReactNode;
 };
 
 const FeatureList: FeatureItem[] = [
   {
-    title: 'Easy to Use',
-    Svg: require('@site/static/img/undraw_docusaurus_mountain.svg').default,
+    title: 'Zero editor JS in production',
     description: (
       <>
-        Docusaurus was designed from the ground up to be easily installed and
-        used to get your website up and running quickly.
+        <code>&lt;Copy&gt;</code> emits the string and nothing else — no wrapper
+        element, no class, no style. The editor bundle only loads after a client
+        has signed in.
       </>
     ),
   },
   {
-    title: 'Focus on What Matters',
-    Svg: require('@site/static/img/undraw_docusaurus_tree.svg').default,
+    title: 'Git is the database',
     description: (
       <>
-        Docusaurus lets you focus on your docs, and we&apos;ll do the chores. Go
-        ahead and move your docs into the <code>docs</code> directory.
+        Content is YAML in your repo: diffable, reviewable, revertable. A save is
+        one commit that triggers your normal deployment.
       </>
     ),
   },
   {
-    title: 'Powered by React',
-    Svg: require('@site/static/img/undraw_docusaurus_react.svg').default,
+    title: 'Comments survive',
     description: (
       <>
-        Extend or customize your website layout by reusing React. Docusaurus can
-        be extended while reusing the same header and footer.
+        Edits round-trip through the YAML Document API, so the explanatory
+        comments you wrote in a content file are still there after your client's
+        first save.
+      </>
+    ),
+  },
+  {
+    title: 'Typed fields',
+    description: (
+      <>
+        <code>copy-ink types</code> scans your JSX and generates autocompleted{' '}
+        <code>field</code> strings, scopes, collections and locales.
+      </>
+    ),
+  },
+  {
+    title: 'No repo access for the client',
+    description: (
+      <>
+        They sign in with GitHub OAuth; commits come from a GitHub App
+        installation scoped to <code>contents: write</code> on one repository.
+      </>
+    ),
+  },
+  {
+    title: 'Edits on the real page',
+    description: (
+      <>
+        Your client clicks the text they want to change, edits it in a popover,
+        and hits Publish. There is no parallel admin site to keep in sync.
       </>
     ),
   },
 ];
 
-function Feature({title, Svg, description}: FeatureItem) {
+function Feature({title, description}: FeatureItem) {
   return (
-    <div className={clsx('col col--4')}>
-      <div className="text--center">
-        <Svg className={styles.featureSvg} role="img" />
-      </div>
-      <div className="text--center padding-horiz--md">
-        <Heading as="h3">{title}</Heading>
+    <div className="col col--4">
+      <div className={styles.feature}>
+        <Heading as="h3" className={styles.featureTitle}>
+          {title}
+        </Heading>
         <p>{description}</p>
       </div>
     </div>
@@ -60,7 +84,7 @@ export default function HomepageFeatures(): ReactNode {
   return (
     <section className={styles.features}>
       <div className="container">
-        <div className="row">
+        <div className={clsx('row', styles.row)}>
           {FeatureList.map((props, idx) => (
             <Feature key={idx} {...props} />
           ))}

@@ -1,30 +1,36 @@
 /**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
+ * Global styles. The classic theme bundles Infima; these overrides only set the
+ * palette and a couple of typographic details.
  */
 
-/* You can override the default Infima variables here. */
 :root {
-  --ifm-color-primary: #2e8555;
-  --ifm-color-primary-dark: #29784c;
-  --ifm-color-primary-darker: #277148;
-  --ifm-color-primary-darkest: #205d3b;
-  --ifm-color-primary-light: #33925d;
-  --ifm-color-primary-lighter: #359962;
-  --ifm-color-primary-lightest: #3cad6e;
-  --ifm-code-font-size: 95%;
+  --ifm-color-primary: #3b5bdb;
+  --ifm-color-primary-dark: #2f4dc9;
+  --ifm-color-primary-darker: #2c49be;
+  --ifm-color-primary-darkest: #243c9c;
+  --ifm-color-primary-light: #5470e0;
+  --ifm-color-primary-lighter: #6079e2;
+  --ifm-color-primary-lightest: #8398e9;
+  --ifm-code-font-size: 92%;
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
 [data-theme='dark'] {
-  --ifm-color-primary: #25c2a0;
-  --ifm-color-primary-dark: #21af90;
-  --ifm-color-primary-darker: #1fa588;
-  --ifm-color-primary-darkest: #1a8870;
-  --ifm-color-primary-light: #29d5b0;
-  --ifm-color-primary-lighter: #32d8b4;
-  --ifm-color-primary-lightest: #4fddbf;
+  --ifm-color-primary: #91a7ff;
+  --ifm-color-primary-dark: #7291ff;
+  --ifm-color-primary-darker: #5f83ff;
+  --ifm-color-primary-darkest: #2757ff;
+  --ifm-color-primary-light: #b0bdff;
+  --ifm-color-primary-lighter: #c3cbff;
+  --ifm-color-primary-lightest: #eaefff;
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+.markdown table {
+  display: table;
+  width: 100%;
+}
+
+.markdown table td:first-child {
+  white-space: nowrap;
 }
