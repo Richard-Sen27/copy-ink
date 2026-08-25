@@ -24,14 +24,20 @@ npm run serve      # serve that build locally
 npm run typecheck  # type-check the site's own TypeScript
 ```
 
-`onBrokenLinks` is set to `throw`, so `npm run build` fails on a dead internal
-link. That is the check worth running before pushing.
+`onBrokenLinks` and `onBrokenAnchors` are both `throw`, so `npm run build` fails
+on a dead internal link or heading anchor. That is the check worth running
+before pushing.
 
 ## Deployment
 
 Pushing to `main` deploys to GitHub Pages via
-[`.github/workflows/docs.yml`](../.github/workflows/docs.yml). Nothing needs to
-be run by hand.
+[`.github/workflows/docs.yml`](../.github/workflows/docs.yml). Pull requests
+build without deploying. Nothing needs to be run by hand.
+
+The one manual step is in the repository settings, once: **Settings → Pages →
+Build and deployment → Source: GitHub Actions**. The site is then served at
+https://Richard-Sen27.github.io/copy-ink/, which is what `url` and `baseUrl` in
+`docusaurus.config.ts` assume.
 
 ## Writing docs
 

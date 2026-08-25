@@ -6,6 +6,8 @@ Your client signs in on the live site, clicks the text they want to change, edit
 Publish. That produces one git commit and triggers your normal deployment. No database, no CMS
 server, no parallel admin site.
 
+**[Documentation →](https://Richard-Sen27.github.io/copy-ink/)**
+
 ```tsx
 import { Copy } from 'copy-ink'
 
@@ -610,6 +612,9 @@ The test suite covers the YAML round-trip, the scope resolution chain, the Markd
 (including XSS bypass attempts), the publish pipeline, the CLI, and — importantly — an
 import-graph assertion that the editor never enters the visitor bundle. That last one guards the
 whole premise of the library, so please keep it passing.
+
+The documentation site lives in [`docs/`](./docs) as its own npm project, and deploys to GitHub
+Pages on push to `main`.
 
 ## Licence
 
