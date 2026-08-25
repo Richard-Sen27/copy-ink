@@ -1,0 +1,144 @@
+import type {
+  Change,
+  FieldChange,
+  ImageChange,
+  ItemCreateChange,
+  PublishRequest,
+} from './types.js'
+
+const fieldKey = (scope: string, locale: string, field: string): string =>
+  `field:${locale}:${scope}:${field}`
+const imageKey = (scope: string, locale: string, field: string): string =>
+  `image:${locale}:${scope}:${field}`
+const createKey = (collection: string, locale: string, slug: string): string =>
+  `item-create:${locale}:${collection}:${slug}`
+const deleteKey = (collection: string, locale: string, slug: string): string =>
+  `item-delete:${locale}:${collection}:${slug}`
+const reorderKey = (collection: string, locale: string): string =>
+  `item-reorder:${locale}:${collection}`
+
+/**
+ * Edits accumulate here for the whole session and leave as a single commit.
+ *
+ * Setting a field back to its original value drops the change entirely, so the
+ * "3 changes" badge and the diff preview never claim an edit that is not one.
+ */
+export class Changeset {
+  private readonly changes = new Map<string, Change>()
+  private readonly listeners = new Set<() => void>()
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener()
+  }
+
+  setField(input: {
+    scope: string
+    locale: string
+    field: string
+    before: string | null
+    after: string
+  }): void {
+    const key = fieldKey(input.scope, input.locale, input.field)
+
+    if ((input.before ?? '') === input.after) this.changes.delete(key)
+    else this.changes.set(key, { kind: 'field', ...input })
+
+    this.emit()
+  }
+
+  getField(scope: string, locale: string, field: string): FieldChange | null {
+    const change = this.changes.get(fieldKey(scope, locale, field))
+    return change?.kind === 'field' ? change : null
+  }
+
+  setImage(input: Omit<ImageChange, 'kind'>): void {
+    this.changes.set(imageKey(input.scope, input.locale, input.field), { kind: 'image', ...input })
+    this.emit()
+  }
+
+  getImage(scope: string, locale: string, field: string): ImageChange | null {
+    const change = this.changes.get(imageKey(scope, locale, field))
+    return change?.kind === 'image' ? change : null
+  }
+
+  createItem(input: Omit<ItemCreateChange, 'kind'>): void {
+    this.changes.set(createKey(input.collection, input.locale, input.slug), {
+      kind: 'item-create',
+      ...input,
+    })
+    this.emit()
+  }
+
+  /** Deleting an item created in this session simply undoes the creation. */
+  deleteItem(collection: string, locale: string, slug: string): void {
+    const pendingCreate = createKey(collection, locale, slug)
+
+    if (this.changes.has(pendingCreate)) {
+      this.changes.delete(pendingCreate)
+      for (const key of [...this.changes.keys()]) {
+        if (key.startsWith(`field:${locale}:`) && key.includes(`/${slug}:`)) {
+          this.changes.delete(key)
+        }
+      }
+    } else {
+      this.changes.set(deleteKey(collection, locale, slug), {
+        kind: 'item-delete',
+        collection,
+        locale,
+        slug,
+      })
+    }
+
+    this.emit()
+  }
+
+  reorderItems(collection: string, locale: string, order: readonly string[]): void {
+    this.changes.set(reorderKey(collection, locale), {
+      kind: 'item-reorder',
+      collection,
+      locale,
+      order: [...order],
+    })
+    this.emit()
+  }
+
+  list(): Change[] {
+    return [...this.changes.values()]
+  }
+
+  get size(): number {
+    return this.changes.size
+  }
+
+  get isEmpty(): boolean {
+    return this.changes.size === 0
+  }
+
+  /** Changes touching one scope, for the "n changes on this page" preview. */
+  forScope(scope: string, locale: string): Change[] {
+    return this.list().filter(
+      (change) =>
+        (change.kind === 'field' || change.kind === 'image') &&
+        change.scope === scope &&
+        change.locale === locale,
+    )
+  }
+
+  clear(): void {
+    this.changes.clear()
+    this.emit()
+  }
+
+  toRequest(baseSha: string | null, message?: string): PublishRequest {
+    return {
+      changes: this.list(),
+      baseSha,
+      ...(message === undefined ? {} : { message }),
+    }
+  }
+}

@@ -1,0 +1,18 @@
+export { mountEditor, EDITOR_CONTAINER_ID } from './mount.js'
+export { Changeset } from './changeset.js'
+export { EditorApi, ApiError } from './api.js'
+export { scanAnchors, readAnchor, anchorId, ANCHOR_SELECTOR, type Anchor } from './anchors.js'
+export { EditorRoot } from './EditorRoot.js'
+export type {
+  Change,
+  ChangeKind,
+  EditorBootConfig,
+  EditorCollection,
+  FieldChange,
+  ImageChange,
+  ItemCreateChange,
+  ItemDeleteChange,
+  ItemReorderChange,
+  PublishRequest,
+  PublishResult,
+} from './types.js'
