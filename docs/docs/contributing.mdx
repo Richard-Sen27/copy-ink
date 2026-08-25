@@ -1,0 +1,86 @@
+---
+sidebar_position: 8
+title: Contributing
+description: Setting up the repository, the test suite, and the one test that matters most.
+---
+
+# Contributing
+
+```bash
+git clone https://github.com/Richard-Sen27/copy-ink.git
+cd copy-ink
+npm install
+```
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # vitest run
+npm run build       # tsc -p tsconfig.build.json
+npm run test:watch  # vitest
+```
+
+All three run automatically before publish (`prepublishOnly`).
+
+## What the tests cover
+
+- The YAML round-trip, including comment preservation
+- The scope resolution chain
+- The Markdown allowlist, including XSS bypass attempts
+- The publish pipeline and the changeset
+- The CLI
+- **An import-graph assertion that the editor never enters the visitor bundle**
+
+That last one guards the whole premise of the library, so please keep it
+passing. It lives in `test/packaging/imports.test.ts`.
+
+## Layout
+
+| Directory | Contents |
+| --- | --- |
+| `src/components/` | `<Copy>` and friends |
+| `src/server/` | Runtime, route handler, sessions, server API |
+| `src/editor/` | The lazily-loaded editor |
+| `src/backend/` | `ContentBackend` implementations |
+| `src/auth/` | `AuthProvider` implementations |
+| `src/content/` | Content store and collections |
+| `src/core/` | YAML, paths, images, naming, errors |
+| `src/manifest/` | The JSX scanner and codegen |
+| `src/cli/` | The six commands |
+
+Tests mirror `src/` under `test/`.
+
+## Conventions
+
+- **Commits** follow [Angular
+  style](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md):
+  `type(scope): subject`. Bodies only when the change genuinely needs one.
+- **British spelling** in prose and identifiers (`localisation`, `colour`,
+  `authorise`), matching the existing code.
+- **Comments explain why**, not what. The codebase is deliberately light on
+  restating its own code.
+- **No new runtime dependencies** without a good reason. The package ships two.
+
+## Documentation
+
+This site lives in [`docs/`](https://github.com/Richard-Sen27/copy-ink/tree/main/docs)
+in the same repository, as its own npm project:
+
+```bash
+cd docs
+npm install
+npm start
+```
+
+`npm run build` fails on a broken internal link, which is the check worth
+running before pushing. Pushing to `main` deploys it to GitHub Pages
+automatically.
+
+## Reporting a bug
+
+Include the output of `copy-ink doctor` and your versions of `copy-ink`, Next
+and Node:
+[github.com/Richard-Sen27/copy-ink/issues](https://github.com/Richard-Sen27/copy-ink/issues).
+
+## Licence
+
+MIT © Richard Senger.
