@@ -1,58 +1,202 @@
 /**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
+ * Landing page. CSS files with the .module.css suffix are scoped locally; the
+ * shared palette comes from the --ci-* tokens in src/css/custom.css.
  */
 
-.heroBanner {
-  padding: 5rem 0 4rem;
+/* ------------------------------------------------------------------ hero -- */
+
+.hero {
+  position: relative;
   overflow: hidden;
-  background: linear-gradient(160deg, var(--ifm-color-primary-darkest), var(--ifm-color-primary));
-  color: #fff;
+  padding: 6rem 0 4.5rem;
+  border-bottom: 1px solid var(--ci-border);
+  text-align: center;
+}
+
+/* Faint graph paper, faded out towards the edges. */
+.heroPattern {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, var(--ci-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ci-border) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 65% 70% at 50% 0%, #000 10%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 65% 70% at 50% 0%, #000 10%, transparent 100%);
+}
+
+.heroGlow {
+  position: absolute;
+  top: -14rem;
+  left: 50%;
+  width: 60rem;
+  height: 32rem;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--ifm-color-primary) 14%, transparent),
+    transparent 70%
+  );
+  filter: blur(40px);
+  pointer-events: none;
 }
 
 .heroInner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 3rem;
-  align-items: center;
+  position: relative;
+  max-width: 46rem;
+  margin: 0 auto;
 }
 
-.heroTitle {
-  font-size: 3rem;
-  margin-bottom: 0.5rem;
+.badge {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--ci-border);
+  border-radius: 999px;
+  background: var(--ci-bg-subtle);
+  color: var(--ci-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
-.heroSubtitle {
-  font-size: 1.25rem;
-  opacity: 0.92;
-  margin-bottom: 2rem;
+.title {
+  margin-bottom: 1.25rem;
+  font-size: clamp(2.25rem, 5.5vw, 3.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
 }
 
-.buttons {
+.titleMuted {
+  color: var(--ci-text-muted);
+}
+
+.subtitle {
+  max-width: 38rem;
+  margin: 0 auto 2rem;
+  color: var(--ci-text-muted);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.install {
+  max-width: 20rem;
+  margin: 2.5rem auto 0;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.install :global(.theme-code-block) {
+  margin-bottom: 0;
+  background: var(--ci-bg-subtle);
+}
+
+/* -------------------------------------------------------------- showcase -- */
+
+.showcase {
+  padding: 4rem 0 1rem;
+}
+
+.showcaseGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.showcaseLabel {
+  margin-bottom: 0.75rem;
+  color: var(--ci-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.showcasePane :global(.theme-code-block) {
+  margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------ next steps -- */
+
+.nextSteps {
+  padding: 2rem 0 6rem;
+}
+
+.sectionTitle {
+  margin-bottom: 1.5rem;
+  font-size: 1.375rem;
+}
+
+.nextStepsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
-.heroCode {
-  font-size: 0.85rem;
+.stepCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.25rem;
+  border: 1px solid var(--ci-border);
+  border-radius: 12px;
+  background: var(--ci-bg);
+  color: inherit;
+  transition: border-color var(--ifm-transition-fast),
+    background-color var(--ifm-transition-fast);
 }
 
-.heroCode :global(.theme-code-block) {
-  box-shadow: 0 18px 40px rgb(0 0 0 / 25%);
+.stepCard:hover {
+  border-color: var(--ci-border-strong);
+  background: var(--ci-bg-subtle);
+  text-decoration: none;
+  color: inherit;
 }
+
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.stepArrow {
+  color: var(--ci-text-faint);
+  transition: transform var(--ifm-transition-fast);
+}
+
+.stepCard:hover .stepArrow {
+  transform: translateX(3px);
+}
+
+.stepDescription {
+  color: var(--ci-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------- narrow -- */
 
 @media screen and (max-width: 996px) {
-  .heroBanner {
-    padding: 3rem 1rem;
+  .hero {
+    padding: 4rem 0 3rem;
   }
 
-  .heroInner {
+  .showcaseGrid,
+  .nextStepsGrid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
   }
 
-  .heroTitle {
-    font-size: 2.25rem;
+  .showcase {
+    padding-top: 3rem;
+  }
+
+  .nextSteps {
+    padding-bottom: 4rem;
   }
 }
