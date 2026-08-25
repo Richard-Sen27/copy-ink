@@ -26,6 +26,10 @@ Every field-reading component (`<Copy>`, `<Copy.Rich>`, `<Copy.Image>`) takes:
 `scope` is always absolute and always escapes an enclosing collection context.
 See [resolution order](../guides/components.mdx#resolution-order).
 
+Both props also decide how the page renders: without them the component resolves
+the current route, which reads the request headers and makes the page dynamic.
+See [scope and rendering](../guides/components.mdx#scope-and-rendering).
+
 ## `<Copy>`
 
 ```tsx

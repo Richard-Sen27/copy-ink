@@ -171,10 +171,16 @@ export const middleware = createCopyInkMiddleware({
 ```ts
 // app/api/copy-ink/[...copyInk]/route.ts
 import { createCopyInkHandler } from 'copy-ink/server'
+import copyInk from '@/copy-ink.setup'
 
-export const { GET, POST } = createCopyInkHandler()
+export const { GET, POST } = createCopyInkHandler(copyInk)
 export const runtime = 'nodejs'
 ```
+
+Pass the runtime. A route handler is its own entry point with its own module
+graph, so the root layout importing the setup module registers nothing here —
+and that failure surfaces at request time, not at build time. `copy-ink doctor`
+catches it.
 
 ```tsx
 // app/admin/page.tsx
@@ -227,6 +233,26 @@ scope (explicit, absolute)  >  enclosing Copy.Item / Copy.List  >  current route
 
 `scope` is **always absolute** and always escapes an enclosing collection context. One rule, no
 exceptions.
+
+### Scope and rendering
+
+Falling back to the current route means reading the request headers, which opts the page out of
+static prerendering. Naming a `scope` skips that lookup, and on a multi-locale site `locale`
+pins the other half:
+
+| Locales | `scope` | `locale` | Rendering |
+| --- | --- | --- | --- |
+| One | explicit | — | prerendered |
+| Several | explicit | explicit | prerendered |
+| Several | explicit | — | dynamic |
+| Any | from route | — | dynamic |
+
+This applies to the whole tree, **including the root layout** — one route-resolving `<Copy>`
+there makes every page dynamic.
+
+`<Copy.Item>` and `<Copy.List>` scope their children to the collection rather than the route, so
+a single-locale collection page prerenders with no extra props; pair it with
+`generateStaticParams` and the whole `/blog/[slug]` tree is built ahead of time.
 
 ### Collections
 
@@ -552,8 +578,10 @@ setupCopyInk(config, { sessions: yourRedisBackedStore })
 backend: { type: 'local' }
 ```
 
-Edits are written straight to your working tree — no GitHub round trip, no auth — and show up in
-`git diff` for you to commit yourself.
+Edits are written straight to your working tree and show up in `git diff` for you to commit
+yourself. Outside production the local backend also installs a local auth provider, so `next dev`
+needs no GitHub App and no OAuth credentials — visit `/admin`, click sign in, and you are in. It
+is never wired up when `NODE_ENV` is `production`.
 
 ## CLI
 

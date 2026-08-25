@@ -57,6 +57,38 @@ way for a nested component to inherit half a scope.
 The current route comes from the pathname the middleware stamped onto the
 request, so route groups, rewrites and locale prefixes all resolve correctly.
 
+## Scope and rendering
+
+Reading that pathname means reading the request headers, and that opts the page
+out of static prerendering. Naming a `scope` skips the lookup:
+
+```tsx
+<Copy field="heroTitle" />                 // current route — dynamic
+<Copy field="heroTitle" scope="about" />   // explicit — prerenderable
+```
+
+On a multi-locale site an explicit `scope` is not enough on its own, because the
+locale still comes from the route. Pin both:
+
+| Locales | `scope` | `locale` | Rendering |
+| --- | --- | --- | --- |
+| One | explicit | — | prerendered |
+| Several | explicit | explicit | prerendered |
+| Several | explicit | — | dynamic |
+| Any | from route | — | dynamic |
+
+This is a property of the whole tree, **the root layout included**. A single
+route-resolving `<Copy>` in your layout makes every page in the site dynamic,
+which is easy to miss because the layout is the one file you stop looking at.
+
+`<Copy.Item>` and `<Copy.List>` scope their children to the collection rather
+than the route, so on a single-locale site a collection page prerenders with no
+extra props at all — pair it with `generateStaticParams` and the whole
+`/blog/[slug]` tree is built ahead of time.
+
+None of this changes what renders, only when. If you are happy serving pages
+dynamically, ignore it.
+
 ## The Server Component context boundary
 
 Server Components have no React context. `<Copy.Item>` and `<Copy.List>`
