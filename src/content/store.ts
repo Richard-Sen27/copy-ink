@@ -121,8 +121,19 @@ export class ContentStore {
     return this.read(scope, this.config.defaultLocale)
   }
 
+  /**
+   * Addressable page scopes for one locale. In root mode the default locale
+   * lives at the content root, so the other locales' folders sit alongside the
+   * pages and must not be walked as if they were routes.
+   */
   listScopes(locale: string): ScopeEntry[] {
-    return listScopes(this.fs, this.localeRoot(locale))
+    const skipDirs = [COLLECTIONS_DIR]
+
+    if (this.layout === 'root' && locale === this.config.defaultLocale) {
+      skipDirs.push(...this.config.locales.filter((entry) => entry !== this.config.defaultLocale))
+    }
+
+    return listScopes(this.fs, this.localeRoot(locale), { skipDirs })
   }
 
   collection(name: string): ResolvedCollection {
