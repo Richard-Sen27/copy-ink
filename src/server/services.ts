@@ -1,5 +1,6 @@
 import type { AuthProvider } from '../auth/types.js'
 import { gitHubAuthFromEnv } from '../auth/github.js'
+import { LocalAuthProvider } from '../auth/local.js'
 import { GitHubBackend } from '../backend/github.js'
 import { tokenSourceFromEnv } from '../backend/github-token.js'
 import { LocalBackend } from '../backend/local.js'
@@ -25,6 +26,19 @@ export function setServices(next: Partial<CopyInkServices>): void {
 export function resetServices(): void {
   overrides = {}
   cached = null
+}
+
+/**
+ * The local backend writes to the working tree, so there is no remote to
+ * authenticate against and `next dev` should need no credentials. Never in
+ * production, whatever the config says.
+ */
+function buildAuth(runtime: CopyInkRuntime): AuthProvider | null {
+  if (runtime.config.backend.type === 'local' && process.env.NODE_ENV !== 'production') {
+    return new LocalAuthProvider()
+  }
+
+  return gitHubAuthFromEnv()
 }
 
 function buildBackend(runtime: CopyInkRuntime): ContentBackend {
@@ -56,7 +70,7 @@ export function getServices(runtime: CopyInkRuntime): CopyInkServices {
   if (cached) return cached
 
   cached = {
-    auth: overrides.auth !== undefined ? overrides.auth : gitHubAuthFromEnv(),
+    auth: overrides.auth !== undefined ? overrides.auth : buildAuth(runtime),
     backend: overrides.backend ?? buildBackend(runtime),
   }
 

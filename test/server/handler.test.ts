@@ -316,3 +316,28 @@ describe('sign-in flow', () => {
     expect(response.headers.getSetCookie().join('; ')).toContain('Max-Age=0')
   })
 })
+
+describe('local development auth', () => {
+  it('signs in without a forge and skips the allowlist entirely', async () => {
+    const { LocalAuthProvider } = await import('../../src/auth/local.js')
+    setServices({ backend, auth: new LocalAuthProvider() })
+
+    const signin = await handler.GET(request('/auth/signin'))
+    const target = new URL(signin.headers.get('location')!)
+    const state = target.searchParams.get('state')!
+
+    const callback = await handler.GET(
+      request(`/auth/callback?code=local&state=${state}`, {
+        headers: { cookie: `copy-ink-oauth-state=${state}` },
+      }),
+    )
+
+    // `local-dev` is on no allowlist, and must not need to be.
+    expect(callback.status).toBe(302)
+    expect(runtime.sessions.size()).toBe(1)
+
+    const id = [...callback.headers.getSetCookie().join('; ').matchAll(/copy-ink-session=([^;]+)/g)][0]![1]!
+    const content = await handler.GET(request('/content?scope=&locale=en', { sessionId: id }))
+    expect(content.status).toBe(200)
+  })
+})

@@ -55,6 +55,7 @@ export { getServices, setServices, resetServices } from './services.js'
 export type { CopyInkServices } from './services.js'
 
 export { GitHubAuthProvider, gitHubAuthFromEnv } from '../auth/github.js'
+export { LocalAuthProvider, LOCAL_AUTH_ID } from '../auth/local.js'
 export { isAllowed } from '../auth/types.js'
 export type { AuthProvider } from '../auth/types.js'
 
