@@ -20,7 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20.11', '22', '24']
+        # Latest of each supported major. The floor itself is covered by the
+        # `compat` job below, because vitest's bundler needs node:util's
+        # styleText (Node 20.12+) and so cannot run on the oldest Node we support.
+        node: ['20', '22', '24']
 
     steps:
       - uses: actions/checkout@v4
@@ -41,5 +44,37 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Verify published entry points load
-        run: node --input-type=module -e "await import('./dist/cli/index.js'); await import('./dist/config/index.js'); console.log('entry points ok')"
+  compat:
+    name: Oldest supported Node
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The `engines.node` floor, which matches Next 16's own requirement.
+          node-version: '20.9.0'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Load every published entry point
+        run: |
+          node --input-type=module -e "
+            await import('./dist/index.js').catch((error) => {
+              // The root entry resolves next/image, which only Next's bundler provides.
+              if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error
+            })
+            await import('./dist/client.js')
+            await import('./dist/config/index.js')
+            await import('./dist/cli/index.js')
+            await import('./dist/editor/changeset.js')
+            console.log('entry points load on ' + process.version)
+          "
+
+      - name: Run the CLI
+        run: node dist/cli/bin.js --help

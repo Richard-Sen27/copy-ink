@@ -6,7 +6,7 @@
   "author": "Richard Senger",
   "type": "module",
   "engines": {
-    "node": ">=20.11"
+    "node": ">=20.9.0"
   },
   "keywords": [
     "nextjs",
