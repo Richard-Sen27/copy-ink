@@ -1,0 +1,205 @@
+import type { FieldSchema } from '../config/index.js'
+import { CopyInkError } from '../core/errors.js'
+import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import { normaliseScope } from '../core/paths.js'
+import { resolveRouteContext } from '../server/route-context.js'
+import type { CopyInkRuntime } from '../server/runtime.js'
+import type { CopyContext } from './context.js'
+
+export interface FieldRequest {
+  readonly field: string
+  readonly scope?: string
+  readonly locale?: string
+  readonly ctx?: CopyContext
+}
+
+export interface ResolvedField {
+  readonly value: unknown
+  readonly missing: boolean
+  readonly scope: string
+  /** Locale the value was actually read from, after any fallback. */
+  readonly locale: string
+  /** Locale that was asked for, which is what an edit would write to. */
+  readonly requestedLocale: string
+  readonly mirror: string
+  readonly defaultMirror: string
+  readonly collection: string | null
+  readonly slug: string | null
+  readonly locked: boolean
+  readonly schema: FieldSchema | null
+}
+
+/**
+ * A content file may lock individual paths with a root-level `_locked` list,
+ * which is the page-level counterpart to a collection field's `editable: false`.
+ */
+function isLockedPath(data: ContentData | undefined, field: string): boolean {
+  const locked = data?._locked
+  return Array.isArray(locked) && locked.includes(field)
+}
+
+function schemaFor(
+  runtime: CopyInkRuntime,
+  collection: string | null,
+  field: string,
+): FieldSchema | null {
+  if (!collection) return null
+  const root = parseFieldPath(field)[0]!
+  return runtime.config.collections[collection]?.fields[root] ?? null
+}
+
+/**
+ * Resolves a field to its value and the metadata the editor needs.
+ *
+ * The chain is fixed: an explicit `scope` wins and is always absolute, then an
+ * enclosing collection context, then the current route.
+ */
+export async function resolveField(
+  runtime: CopyInkRuntime,
+  request: FieldRequest,
+): Promise<ResolvedField> {
+  const segments = parseFieldPath(request.field)
+  const { store, config } = runtime
+
+  const finish = (input: {
+    scope: string
+    requestedLocale: string
+    data: ContentData | undefined
+    sourceLocale: string
+    collection: string | null
+    slug: string | null
+    mirror: string
+    defaultMirror: string
+  }): ResolvedField => {
+    const value = input.data === undefined ? undefined : getAtPath(input.data, segments)
+    const schema = schemaFor(runtime, input.collection, request.field)
+
+    return {
+      value,
+      missing: value === undefined,
+      scope: input.scope,
+      locale: input.sourceLocale,
+      requestedLocale: input.requestedLocale,
+      mirror: input.mirror,
+      defaultMirror: input.defaultMirror,
+      collection: input.collection,
+      slug: input.slug,
+      locked: schema?.editable === false || isLockedPath(input.data, request.field),
+      schema,
+    }
+  }
+
+  // 1. An explicit scope is absolute and escapes any collection context.
+  if (request.scope !== undefined) {
+    const scope = normaliseScope(request.scope)
+    const locale =
+      request.locale ?? request.ctx?.locale ?? (await resolveRouteContext(runtime)).locale
+    const content = store.readWithFallback(scope, locale)
+
+    return finish({
+      scope,
+      requestedLocale: locale,
+      data: content?.data,
+      sourceLocale: content?.locale ?? locale,
+      collection: null,
+      slug: null,
+      mirror: store.mirrorFor(scope, locale),
+      defaultMirror: store.mirrorFor(scope, config.defaultLocale),
+    })
+  }
+
+  // 2. An enclosing <Copy.Item> / <Copy.List>.
+  const ctx = request.ctx
+  if (ctx) {
+    const locale = request.locale ?? ctx.locale
+
+    if (ctx.collection && ctx.slug) {
+      const item =
+        locale === ctx.locale && ctx.data
+          ? { data: ctx.data, locale: ctx.locale, slug: ctx.slug }
+          : store.readCollectionItemWithFallback(ctx.collection, ctx.slug, locale)
+
+      return finish({
+        scope: ctx.scope,
+        requestedLocale: locale,
+        data: item?.data,
+        sourceLocale: item?.locale ?? locale,
+        collection: ctx.collection,
+        slug: ctx.slug,
+        mirror: store.collectionMirrorFor(ctx.collection, ctx.slug, locale),
+        defaultMirror: store.collectionMirrorFor(ctx.collection, ctx.slug, config.defaultLocale),
+      })
+    }
+
+    const content =
+      locale === ctx.locale && ctx.data
+        ? { data: ctx.data, locale: ctx.locale }
+        : store.readWithFallback(ctx.scope, locale)
+
+    return finish({
+      scope: ctx.scope,
+      requestedLocale: locale,
+      data: content?.data,
+      sourceLocale: content?.locale ?? locale,
+      collection: null,
+      slug: null,
+      mirror: ctx.mirror ?? store.mirrorFor(ctx.scope, locale),
+      defaultMirror: store.mirrorFor(ctx.scope, config.defaultLocale),
+    })
+  }
+
+  // 3. The current route, resolved server-side from the middleware header.
+  const route = await resolveRouteContext(runtime, request.locale)
+  const content = store.readWithFallback(route.scope, route.locale)
+
+  return finish({
+    scope: route.scope,
+    requestedLocale: route.locale,
+    data: content?.data,
+    sourceLocale: content?.locale ?? route.locale,
+    collection: null,
+    slug: null,
+    mirror: store.mirrorFor(route.scope, route.locale),
+    defaultMirror: store.mirrorFor(route.scope, config.defaultLocale),
+  })
+}
+
+/** Data attributes the editor bundle scans for. Present in editor mode only. */
+export function editorAttributes(
+  resolved: ResolvedField,
+  field: string,
+  kind: 'text' | 'rich' | 'image',
+): Record<string, string> {
+  return {
+    'data-copy-field': field,
+    'data-copy-scope': resolved.scope,
+    'data-copy-locale': resolved.requestedLocale,
+    'data-copy-kind': kind,
+    'data-copy-mirror': resolved.mirror,
+    ...(resolved.collection ? { 'data-copy-collection': resolved.collection } : {}),
+    ...(resolved.slug ? { 'data-copy-slug': resolved.slug } : {}),
+    ...(resolved.missing ? { 'data-copy-empty': 'true' } : {}),
+    ...(resolved.locked ? { 'data-copy-locked': 'true' } : {}),
+  }
+}
+
+/** Production behaviour for a field that exists in JSX but not in YAML. */
+export function missingFieldValue(
+  behaviour: 'empty' | 'key' | 'error',
+  field: string,
+  scope: string,
+): string | null {
+  switch (behaviour) {
+    case 'key':
+      return field
+    case 'error':
+      throw new CopyInkError(
+        'MISSING_FIELD',
+        `Field "${field}" is missing from scope "${scope || '/'}".`,
+        { field, scope },
+      )
+    case 'empty':
+    default:
+      return null
+  }
+}
