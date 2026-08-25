@@ -52,6 +52,7 @@ export function ItemForm(props: ItemFormProps): React.ReactNode {
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(editable.map(([key, schema]) => [key, defaultValue(schema)])),
   )
+  const [draft, setDraft] = useState(false)
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,7 +102,10 @@ export function ItemForm(props: ItemFormProps): React.ReactNode {
         .filter(([, value]) => value !== undefined && value !== ''),
     )
 
-    props.onCreate({ slug: effectiveSlug, values: cleaned })
+    props.onCreate({
+      slug: effectiveSlug,
+      values: draft ? { ...cleaned, _draft: true } : cleaned,
+    })
   }
 
   return (
@@ -175,6 +179,16 @@ export function ItemForm(props: ItemFormProps): React.ReactNode {
             setSlug(event.target.value)
           }}
         />
+      </label>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <input
+          type="checkbox"
+          aria-label="Save as draft"
+          checked={draft}
+          onChange={(event) => setDraft(event.target.checked)}
+        />
+        <span className="ci-meta">Save as a draft — not visible on the live site</span>
       </label>
 
       {error ? (

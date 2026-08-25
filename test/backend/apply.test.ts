@@ -176,6 +176,24 @@ describe('buildFileChanges for collection items', () => {
     expect(files.every((file) => file.delete === true)).toBe(true)
   })
 
+  it('sets _draft when an item is hidden', () => {
+    const { files } = build([
+      { kind: 'item-draft', collection: 'posts', locale: 'en', slug: 'hello-world', draft: true },
+    ])
+
+    expect(parseContent(files[0]!.content!)._draft).toBe(true)
+  })
+
+  it('removes _draft when an item is published, rather than writing false', () => {
+    const { files } = build([
+      { kind: 'item-draft', collection: 'posts', locale: 'en', slug: 'hidden', draft: false },
+    ])
+
+    const data = parseContent(files[0]!.content!)
+    expect('_draft' in data).toBe(false)
+    expect(files[0]!.content).not.toContain('_draft')
+  })
+
   it('writes _order across the collection on reorder', () => {
     const { files } = build([
       {

@@ -22,6 +22,11 @@ function describe(change: Change): { title: string; where: string } {
       return { title: `New item “${change.slug}”`, where: `${change.locale} · ${change.collection}` }
     case 'item-delete':
       return { title: `Delete “${change.slug}”`, where: `${change.locale} · ${change.collection}` }
+    case 'item-draft':
+      return {
+        title: change.draft ? `Hide “${change.slug}”` : `Publish “${change.slug}”`,
+        where: `${change.locale} · ${change.collection}`,
+      }
     case 'item-reorder':
       return { title: 'Reorder items', where: `${change.locale} · ${change.collection}` }
   }

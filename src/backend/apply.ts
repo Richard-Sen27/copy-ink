@@ -134,6 +134,20 @@ export function buildFileChanges(
         break
       }
 
+      case 'item-draft': {
+        const collection = store.collection(change.collection)
+        const path = store.collectionItemPath(change.collection, change.slug, change.locale)
+        const doc = loadDocument(path)
+
+        // Absence is the normal state, so unpublishing sets the flag and
+        // publishing removes it rather than writing `_draft: false`.
+        if (change.draft) setDocumentValue(doc, ['_draft'], true)
+        else deleteDocumentValue(doc, ['_draft'])
+
+        touched.add(collection.label)
+        break
+      }
+
       case 'item-reorder': {
         const collection = store.collection(change.collection)
 

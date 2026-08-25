@@ -14,6 +14,8 @@ const createKey = (collection: string, locale: string, slug: string): string =>
   `item-create:${locale}:${collection}:${slug}`
 const deleteKey = (collection: string, locale: string, slug: string): string =>
   `item-delete:${locale}:${collection}:${slug}`
+const draftKey = (collection: string, locale: string, slug: string): string =>
+  `item-draft:${locale}:${collection}:${slug}`
 const reorderKey = (collection: string, locale: string): string =>
   `item-reorder:${locale}:${collection}`
 
@@ -87,6 +89,7 @@ export class Changeset {
 
     if (this.changes.has(pendingCreate)) {
       this.changes.delete(pendingCreate)
+      this.changes.delete(draftKey(collection, locale, slug))
       for (const key of [...this.changes.keys()]) {
         if (key.startsWith(`field:${locale}:`) && key.includes(`/${slug}:`)) {
           this.changes.delete(key)
@@ -102,6 +105,33 @@ export class Changeset {
     }
 
     this.emit()
+  }
+
+  setItemDraft(collection: string, locale: string, slug: string, draft: boolean): void {
+    const pendingCreate = this.changes.get(createKey(collection, locale, slug))
+
+    // A not-yet-created item carries its own draft flag; no separate change.
+    if (pendingCreate?.kind === 'item-create') {
+      this.changes.set(createKey(collection, locale, slug), {
+        ...pendingCreate,
+        values: { ...pendingCreate.values, ...(draft ? { _draft: true } : {}) },
+      })
+    } else {
+      this.changes.set(draftKey(collection, locale, slug), {
+        kind: 'item-draft',
+        collection,
+        locale,
+        slug,
+        draft,
+      })
+    }
+
+    this.emit()
+  }
+
+  getItemDraft(collection: string, locale: string, slug: string): boolean | null {
+    const change = this.changes.get(draftKey(collection, locale, slug))
+    return change?.kind === 'item-draft' ? change.draft : null
   }
 
   reorderItems(collection: string, locale: string, order: readonly string[]): void {

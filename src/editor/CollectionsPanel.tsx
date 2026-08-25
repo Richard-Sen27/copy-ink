@@ -10,6 +10,8 @@ export interface CollectionsPanelProps {
   pendingSlugs: readonly string[]
   onCreate: (collection: string, values: ItemFormValues) => void
   onDelete: (collection: string, slug: string) => void
+  onToggleDraft: (collection: string, slug: string, draft: boolean) => void
+  draftOverride: (collection: string, slug: string) => boolean | null
   onReorder: (collection: string, order: readonly string[]) => void
   onClose: () => void
 }
@@ -120,13 +122,24 @@ export function CollectionsPanel(props: CollectionsPanelProps): React.ReactNode 
 
           {order.map((slug) => {
             const item = data.items.find((entry) => entry.slug === slug)
+            const pendingDraft = collection ? props.draftOverride(collection.name, slug) : null
+            const isDraft = pendingDraft ?? item?.draft ?? false
 
             return (
               <li key={slug} className="ci-row">
                 <span className="ci-row-main">
                   {String(item?.values[data.collection.slugFrom] ?? slug)}
                 </span>
-                {item?.draft ? <span className="ci-tag">draft</span> : null}
+                {isDraft ? <span className="ci-tag">draft</span> : null}
+                <button
+                  type="button"
+                  className="ci-btn"
+                  onClick={() => {
+                    if (collection) props.onToggleDraft(collection.name, slug, !isDraft)
+                  }}
+                >
+                  {isDraft ? 'Publish' : 'Hide'}
+                </button>
                 <button
                   type="button"
                   className="ci-btn"

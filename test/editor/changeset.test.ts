@@ -123,6 +123,37 @@ describe('Changeset collection items', () => {
     ])
   })
 
+  it('records a draft toggle', () => {
+    const changeset = new Changeset()
+    changeset.setItemDraft('posts', 'en', 'hello-world', true)
+
+    expect(changeset.getItemDraft('posts', 'en', 'hello-world')).toBe(true)
+    expect(changeset.list()).toEqual([
+      { kind: 'item-draft', collection: 'posts', locale: 'en', slug: 'hello-world', draft: true },
+    ])
+  })
+
+  it('folds a draft toggle into a pending creation rather than adding a change', () => {
+    const changeset = new Changeset()
+    changeset.createItem({ collection: 'posts', locale: 'en', slug: 'new', values: { title: 'N' } })
+    changeset.setItemDraft('posts', 'en', 'new', true)
+
+    expect(changeset.size).toBe(1)
+    expect(changeset.list()[0]).toMatchObject({
+      kind: 'item-create',
+      values: { title: 'N', _draft: true },
+    })
+  })
+
+  it('clears a draft toggle when the pending creation is undone', () => {
+    const changeset = new Changeset()
+    changeset.createItem({ collection: 'posts', locale: 'en', slug: 'new', values: {} })
+    changeset.setItemDraft('posts', 'en', 'new', true)
+    changeset.deleteItem('posts', 'en', 'new')
+
+    expect(changeset.isEmpty).toBe(true)
+  })
+
   it('keeps only the latest reorder', () => {
     const changeset = new Changeset()
     changeset.reorderItems('posts', 'en', ['a', 'b'])

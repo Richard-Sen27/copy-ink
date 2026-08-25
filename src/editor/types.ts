@@ -30,7 +30,13 @@ export interface EditorBootConfig {
   readonly baseSha: string | null
 }
 
-export type ChangeKind = 'field' | 'image' | 'item-create' | 'item-delete' | 'item-reorder'
+export type ChangeKind =
+  | 'field'
+  | 'image'
+  | 'item-create'
+  | 'item-delete'
+  | 'item-draft'
+  | 'item-reorder'
 
 export interface FieldChange {
   readonly kind: 'field'
@@ -72,6 +78,15 @@ export interface ItemDeleteChange {
   readonly slug: string
 }
 
+export interface ItemDraftChange {
+  readonly kind: 'item-draft'
+  readonly collection: string
+  readonly locale: string
+  readonly slug: string
+  /** `true` holds the item back from the live site. */
+  readonly draft: boolean
+}
+
 export interface ItemReorderChange {
   readonly kind: 'item-reorder'
   readonly collection: string
@@ -84,6 +99,7 @@ export type Change =
   | ImageChange
   | ItemCreateChange
   | ItemDeleteChange
+  | ItemDraftChange
   | ItemReorderChange
 
 export interface PublishRequest {

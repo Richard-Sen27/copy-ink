@@ -328,6 +328,12 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
             })
           }
           onDelete={(collection, slug) => changeset.deleteItem(collection, boot.locale, slug)}
+          onToggleDraft={(collection, slug, draft) =>
+            changeset.setItemDraft(collection, boot.locale, slug, draft)
+          }
+          draftOverride={(collection, slug) =>
+            changeset.getItemDraft(collection, boot.locale, slug)
+          }
           onReorder={(collection, order) =>
             changeset.reorderItems(collection, boot.locale, order)
           }

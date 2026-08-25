@@ -456,8 +456,11 @@ most of the perceived magic for a fraction of the bugs. True in-place editing is
 A field referenced in JSX but absent from the YAML renders as nothing in production and shows a
 **labelled placeholder** in editor mode, so the client has something to click.
 
-**The floating toolbar** covers collections (list, create, delete, reorder), a site map, the
-locale switcher, a changeset badge, and Publish.
+**The floating toolbar** covers collections (list, create, delete, reorder, and hide/publish via
+`_draft`), a site map, the locale switcher, a changeset badge, and Publish. Item creation is
+driven entirely by the collection schema; slugs are generated from `slugFrom`, checked for
+uniqueness, and editable before the first save. Editing an item happens on the page, by clicking
+it — the panel is for managing which items exist.
 
 **Publishing.** Edits accumulate client-side for the whole session and leave as one commit.
 There is a before/after diff preview first. Editing a value back to its original drops the change
@@ -574,10 +577,10 @@ developer-facing only and are never exposed in the editor UI.
 
 Add `.copy-ink` to your tsconfig `include`, and re-run after changing content or `<Copy>` usage.
 
-A static scan is what makes editor placeholders possible: a field inside a branch that never
-renders would never register at runtime, so the editor could not offer it. The generated unions
-are **suggestions, not constraints** — `string` stays assignable, so a stale manifest can never
-turn a working project red.
+A static scan is what makes `check` trustworthy: a field inside a branch that never renders
+would never register at runtime, so runtime registration alone could not tell you it exists.
+The generated unions are **suggestions, not constraints** — `string` stays assignable, so a
+stale manifest can never turn a working project red.
 
 ## Limits, honestly
 
