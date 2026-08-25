@@ -1,0 +1,8 @@
+{
+  "label": "Guides",
+  "position": 3,
+  "link": {
+    "type": "generated-index",
+    "description": "Task-oriented walkthroughs: authoring content, rendering it, collections, images, localisation, the editor, auth and deployment."
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "label": "Getting started",
+  "position": 2,
+  "link": {
+    "type": "generated-index",
+    "description": "Install copy-ink, wire it into a Next.js App Router project, and understand what happens on a request."
+  }
+}

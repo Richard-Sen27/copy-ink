@@ -1,0 +1,67 @@
+---
+sidebar_position: 1
+title: Installation
+description: Requirements, the package, and the one config file every project needs.
+---
+
+# Installation
+
+## Requirements
+
+| | |
+| --- | --- |
+| Next.js | 15 or later, **App Router** |
+| React | 19 or later |
+| Node.js | 20.11 or later |
+
+Pages Router is not supported and will not be. A statically exported site
+(`output: 'export'`) can render content but cannot use the GitHub backend — the
+OAuth code-for-token exchange needs a route handler.
+
+## Install the package
+
+```bash
+npm install copy-ink
+```
+
+`react`, `react-dom` and `next` are peer dependencies — copy-ink uses the copies
+your project already has. It adds only two runtime dependencies of its own:
+[`yaml`](https://github.com/eemeli/yaml) for the comment-preserving round trip,
+and [`marked`](https://github.com/markedjs/marked) for rich text.
+
+## Create the config
+
+```ts title="copy-ink.config.ts"
+import { defineConfig } from 'copy-ink/config'
+
+export default defineConfig({
+  contentDir: 'content',
+  defaultLocale: 'en',
+  locales: ['en'],
+
+  backend: { type: 'local' },
+})
+```
+
+That is enough to render content in `next dev`. `defineConfig` is an identity
+function whose only job is to preserve literal types, so collection names, field
+keys and locales flow through to the generated types and editor autocomplete.
+
+Every key is optional and has a default — see the
+[configuration reference](../reference/configuration.mdx) for the full list.
+
+## Create the content directory
+
+```yaml title="content/_index.yml"
+heroTitle: "Hello!"
+```
+
+`content/_index.yml` is the home route. The folder structure mirrors your App
+Router segments from there; [Content files](../guides/content-files.mdx)
+explains the mapping.
+
+## What comes next
+
+The config alone renders nothing yet — Next needs four small pieces of wiring
+(a setup module, the root layout, middleware and a route handler). The
+[quick start](./quick-start.mdx) walks through all of them in order.
