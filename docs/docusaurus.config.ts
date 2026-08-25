@@ -50,6 +50,20 @@ const config: Config = {
     ],
   ],
 
+  // Offline search. Algolia DocSearch needs an application and an external
+  // service; this builds the index at compile time and ships it with the site.
+  themes: [
+    [
+      '@easyops-cn/docusaurus-search-local',
+      {
+        hashed: true,
+        indexBlog: false,
+        docsRouteBasePath: '/docs',
+        highlightSearchTermsOnTargetPage: true,
+      },
+    ],
+  ],
+
   themeConfig: {
     colorMode: {
       respectPrefersColorScheme: true,
