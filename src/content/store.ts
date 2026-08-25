@@ -1,8 +1,9 @@
 import type { ResolvedCollection, ResolvedConfig } from '../config/resolve.js'
 import { CopyInkError } from '../core/errors.js'
-import { nodeFs, type ContentFs } from '../core/fs.js'
+import type { ContentFs } from '../core/fs.js'
 import type { ContentData } from '../core/path-expr.js'
 import {
+  contentWritePath,
   detectLocaleLayout,
   listScopes,
   localeRoot,
@@ -26,7 +27,7 @@ export interface ContentStoreOptions {
   /** Project root; every path the store returns is relative to it. */
   readonly root: string
   readonly config: ResolvedConfig
-  readonly fs?: ContentFs
+  readonly fs: ContentFs
   /**
    * Content is baked into the deployment, so caching is safe in production and
    * unhelpful in `next dev`.
@@ -52,7 +53,7 @@ export class ContentStore {
   constructor(options: ContentStoreOptions) {
     this.config = options.config
     this.root = options.root.replace(/\/+$/g, '')
-    this.fs = options.fs ?? nodeFs
+    this.fs = options.fs
     this.cacheEnabled = options.cache ?? process.env.NODE_ENV === 'production'
   }
 
@@ -204,5 +205,38 @@ export class ContentStore {
 
   imageExists(publicRelativePath: string): boolean {
     return this.fs.exists(join(this.root, this.config.publicDir, publicRelativePath))
+  }
+
+  /** Repo-relative path, i.e. what a commit addresses. */
+  toRepoPath(path: string): string {
+    return this.root === '' ? path : path.slice(this.root.length + 1)
+  }
+
+  publicPath(publicRelativePath: string): string {
+    return join(this.root, this.config.publicDir, publicRelativePath)
+  }
+
+  /** Raw file text, so a dev's comments survive an edit. */
+  readSourceAt(path: string): string | null {
+    return this.fs.exists(path) ? this.fs.readFile(path) : null
+  }
+
+  /** Where a write for this scope lands, preferring an existing file. */
+  writePathFor(scope: string, locale: string): string {
+    return contentWritePath(this.fs, this.localeRoot(locale), normaliseScope(scope))
+  }
+
+  collectionItemPath(name: string, slug: string, locale: string): string {
+    return join(this.collectionDir(name, locale), `${slug}.yml`)
+  }
+
+  /** Files inside a scope's image mirror, as public-relative paths. */
+  listMirrorFiles(publicRelativeDir: string): string[] {
+    const dir = this.publicPath(publicRelativeDir)
+    if (!this.fs.isDirectory(dir)) return []
+    return this.fs
+      .readdir(dir)
+      .filter((entry) => !this.fs.isDirectory(join(dir, entry)))
+      .map((entry) => join(publicRelativeDir, entry))
   }
 }

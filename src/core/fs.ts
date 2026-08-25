@@ -1,6 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
 /**
  * The filesystem surface copy-ink needs. Injectable so path resolution,
  * the CLI and the content store are all testable without touching disk.
@@ -15,40 +12,6 @@ export interface ContentFs {
   mkdirp(p: string): void
   remove(p: string): void
   rename(from: string, to: string): void
-}
-
-export const nodeFs: ContentFs = {
-  exists: (p) => fs.existsSync(p),
-  isDirectory: (p) => {
-    try {
-      return fs.statSync(p).isDirectory()
-    } catch {
-      return false
-    }
-  },
-  readFile: (p) => fs.readFileSync(p, 'utf8'),
-  readBytes: (p) => new Uint8Array(fs.readFileSync(p)),
-  readdir: (p) => {
-    try {
-      return fs.readdirSync(p)
-    } catch {
-      return []
-    }
-  },
-  writeFile: (p, contents) => {
-    fs.mkdirSync(path.dirname(p), { recursive: true })
-    fs.writeFileSync(p, contents)
-  },
-  mkdirp: (p) => {
-    fs.mkdirSync(p, { recursive: true })
-  },
-  remove: (p) => {
-    fs.rmSync(p, { recursive: true, force: true })
-  },
-  rename: (from, to) => {
-    fs.mkdirSync(path.dirname(to), { recursive: true })
-    fs.renameSync(from, to)
-  },
 }
 
 /**
