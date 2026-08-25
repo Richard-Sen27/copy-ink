@@ -1,4 +1,5 @@
 import type { ContentData } from '../core/path-expr.js'
+import type { KnownField, KnownLocale, KnownScope } from '../types/registry.js'
 
 /**
  * Prop name used to carry resolved context down a statically-known element
@@ -21,13 +22,13 @@ export interface CopyContext {
 
 /** Props every field-reading component shares. */
 export interface FieldComponentProps {
-  field: string
+  field: KnownField
   /**
    * Always absolute, and always escapes an enclosing collection context.
    * One rule, no exceptions.
    */
-  scope?: string
-  locale?: string
+  scope?: KnownScope
+  locale?: KnownLocale
   /** @internal injected by `<Copy.Item>` / `<Copy.List>` */
   [CTX_PROP]?: CopyContext
 }

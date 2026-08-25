@@ -1,4 +1,5 @@
 import { CopyInkError } from '../core/errors.js'
+import type { KnownCollection, KnownLocale } from '../types/registry.js'
 import { collectionItemScope } from '../core/paths.js'
 import { resolveRouteContext } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
@@ -7,10 +8,10 @@ import { injectContext } from './inject.js'
 import { markKind } from './kinds.js'
 
 export interface CopyItemProps {
-  collection: string
+  collection: KnownCollection
   /** Item slug, typically `params.slug`. */
   item: string
-  locale?: string
+  locale?: KnownLocale
   children: React.ReactNode
 }
 

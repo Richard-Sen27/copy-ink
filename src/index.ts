@@ -28,5 +28,15 @@ export type { CollectionItem, ListOptions, SortDirection } from './content/colle
 export type { ContentData, TypedNode } from './core/path-expr.js'
 export type { ImageNode } from './core/images.js'
 
+export type {
+  CollectionDataFor,
+  CopyInkCollectionData,
+  CopyInkRegistry,
+  KnownCollection,
+  KnownField,
+  KnownLocale,
+  KnownScope,
+} from './types/registry.js'
+
 export { CopyInkError, isCopyInkError } from './core/errors.js'
 export type { CopyInkErrorCode, Issue, IssueSeverity } from './core/errors.js'

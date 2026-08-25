@@ -1,5 +1,6 @@
 import { applyListOptions, type CollectionItem, type SortDirection } from '../content/collections.js'
 import { collectionItemScope } from '../core/paths.js'
+import type { KnownCollection, KnownLocale } from '../types/registry.js'
 import { resolveRouteContext } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
 import type { CopyContext } from './context.js'
@@ -7,8 +8,8 @@ import { injectContext } from './inject.js'
 import { markKind } from './kinds.js'
 
 export interface CopyListProps {
-  collection: string
-  locale?: string
+  collection: KnownCollection
+  locale?: KnownLocale
   limit?: number
   orderBy?: string
   direction?: SortDirection
