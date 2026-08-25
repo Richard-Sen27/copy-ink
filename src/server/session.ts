@@ -34,6 +34,25 @@ export interface SessionStore {
   size(): number
 }
 
+const SHARED_SESSIONS = Symbol.for('copy-ink.sessions')
+
+type SessionGlobal = typeof globalThis & {
+  [SHARED_SESSIONS]?: Map<string, EditorSession>
+}
+
+/**
+ * Next builds Server Components and Route Handlers into separate module
+ * graphs, so a plain module-level Map would give each of them its own store —
+ * the handler would create a session the page could never see. Hanging it off
+ * `globalThis` keeps one store per process, which is what "in memory" is
+ * supposed to mean here.
+ */
+function sharedSessions(): Map<string, EditorSession> {
+  const scope = globalThis as SessionGlobal
+  scope[SHARED_SESSIONS] ??= new Map<string, EditorSession>()
+  return scope[SHARED_SESSIONS]
+}
+
 /**
  * Sessions live in this process's memory by design: the forge token must not
  * reach the browser or disk. A host that runs several instances, or serverless
@@ -42,11 +61,13 @@ export interface SessionStore {
  * instance holding their session goes away.
  */
 export class MemorySessionStore implements SessionStore {
-  private readonly sessions = new Map<string, EditorSession>()
+  private readonly sessions: Map<string, EditorSession>
   private readonly ttlMs: number
   private readonly now: () => number
 
-  constructor(options: { ttlMs?: number; now?: () => number } = {}) {
+  constructor(options: { ttlMs?: number; now?: () => number; isolate?: boolean } = {}) {
+    // `isolate` gives tests a private store; hosts always want the shared one.
+    this.sessions = options.isolate ? new Map() : sharedSessions()
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS
     this.now = options.now ?? Date.now
   }

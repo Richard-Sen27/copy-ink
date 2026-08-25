@@ -3,6 +3,7 @@ import { renderToReadableStream } from 'react-dom/server'
 import type { CopyInkConfig } from '../../src/config/index.js'
 import { memoryFs } from '../../src/core/fs.js'
 import { resetRuntime, setupCopyInk, type CopyInkRuntime } from '../../src/server/runtime.js'
+import { MemorySessionStore } from '../../src/server/session.js'
 import type { EditorSession } from '../../src/server/session.js'
 
 export const testUser = {
@@ -73,6 +74,8 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): CopyInkRunt
   resetRuntime()
 
   return setupCopyInk(options.config ?? baseConfig, {
+    // Each test gets its own store; the default is shared across the process.
+    sessions: new MemorySessionStore({ isolate: true }),
     root: 'site',
     fs: memoryFs({ ...defaultFiles, ...options.files }),
     cache: false,
