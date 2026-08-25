@@ -127,6 +127,12 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
       const target = event.target
       if (!(target instanceof Element)) return
 
+      // Editor chrome is not part of the page: a click inside the popover,
+      // toolbar or a panel must not be read as a click away from the field.
+      // This listener runs in the capture phase, so stopPropagation on the
+      // popover itself would be too late.
+      if (target.closest('.ci-root')) return
+
       const element = target.closest('[data-copy-field]')
       if (!element) {
         setOpen(null)

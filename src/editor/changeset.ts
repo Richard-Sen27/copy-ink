@@ -26,6 +26,12 @@ const reorderKey = (collection: string, locale: string): string =>
 export class Changeset {
   private readonly changes = new Map<string, Change>()
   private readonly listeners = new Set<() => void>()
+  /**
+   * `useSyncExternalStore` compares snapshots by reference, so `list()` must
+   * return the same array until something actually changes — rebuilding it on
+   * every read would re-render forever.
+   */
+  private snapshot: Change[] | null = null
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -33,6 +39,7 @@ export class Changeset {
   }
 
   private emit(): void {
+    this.snapshot = null
     for (const listener of this.listeners) listener()
   }
 
@@ -108,7 +115,8 @@ export class Changeset {
   }
 
   list(): Change[] {
-    return [...this.changes.values()]
+    this.snapshot ??= [...this.changes.values()]
+    return this.snapshot
   }
 
   get size(): number {
