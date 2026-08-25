@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { Copy } from '../../src/index.js'
+import { CopyInkError } from '../../src/core/errors.js'
+import { resetRuntime } from '../../src/server/runtime.js'
+import { baseConfig, createTestRuntime, render } from '../helpers/runtime.js'
+
+afterEach(() => resetRuntime())
+
+describe('<Copy> in production', () => {
+  it('emits the string and nothing else — no element, class or style', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('Hello!')
+  })
+
+  it('reads a dot path into a namespace', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await render(<Copy field="hero.subtitle" />)).toBe('We make things.')
+  })
+
+  it('resolves the current route', async () => {
+    createTestRuntime({ path: '/about' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('About us')
+  })
+
+  it('resolves a nested route', async () => {
+    createTestRuntime({ path: '/contact' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('Contact')
+  })
+
+  it('reads an absolute scope while rendering another route', async () => {
+    createTestRuntime({ path: '/contact' })
+    expect(await render(<Copy field="heroTitle" scope="about" />)).toBe('About us')
+  })
+
+  it('reads the global scope', async () => {
+    createTestRuntime({ path: '/contact' })
+    expect(await render(<Copy field="companyName" scope="_global" />)).toBe('Acme Ltd')
+  })
+
+  it('strips route groups from the pathname', async () => {
+    createTestRuntime({ path: '/(marketing)/about' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('About us')
+  })
+
+  it('resolves the locale from the path prefix', async () => {
+    createTestRuntime({ path: '/de' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('Hallo!')
+  })
+
+  it('falls back to the default locale', async () => {
+    createTestRuntime({ path: '/de/about' })
+    expect(await render(<Copy field="heroTitle" />)).toBe('About us')
+  })
+
+  it('honours an explicit locale prop', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await render(<Copy field="heroTitle" locale="de" />)).toBe('Hallo!')
+  })
+})
+
+describe('<Copy> missing fields', () => {
+  it('renders nothing by default', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await render(<Copy field="nope" />)).toBe('')
+  })
+
+  it('renders the key when missingField is "key"', async () => {
+    createTestRuntime({ path: '/', config: { ...baseConfig, missingField: 'key' } })
+    expect(await render(<Copy field="nope" />)).toBe('nope')
+  })
+
+  // Errors are asserted by invoking the component directly: the streaming
+  // renderer reports a thrown error out of band rather than rejecting.
+  it('throws when missingField is "error"', async () => {
+    createTestRuntime({ path: '/', config: { ...baseConfig, missingField: 'error' } })
+    await expect(Copy({ field: 'nope' })).rejects.toThrow(/is missing from scope/)
+  })
+
+  it('refuses to stringify a typed node', async () => {
+    createTestRuntime({ path: '/about' })
+    await expect(Copy({ field: 'aboutImg' })).rejects.toThrow(CopyInkError)
+  })
+})
+
+describe('<Copy> in editor mode', () => {
+  it('wraps the value in an editing anchor', async () => {
+    createTestRuntime({ path: '/', editing: true })
+    const html = await render(<Copy field="heroTitle" />)
+
+    expect(html).toContain('data-copy-field="heroTitle"')
+    expect(html).toContain('data-copy-scope=""')
+    expect(html).toContain('data-copy-locale="en"')
+    expect(html).toContain('data-copy-kind="text"')
+    expect(html).toContain('>Hello!<')
+  })
+
+  it('renders a labelled placeholder for an absent field', async () => {
+    createTestRuntime({ path: '/', editing: true })
+    const html = await render(<Copy field="promoBanner" />)
+
+    expect(html).toContain('data-copy-empty="true"')
+    expect(html).toContain('>promoBanner<')
+  })
+
+  it('marks a field locked by the document _locked list', async () => {
+    createTestRuntime({ path: '/contact', editing: true })
+    expect(await render(<Copy field="legalNotice" />)).toContain('data-copy-locked="true"')
+  })
+
+  it('records the mirror directory for uploads', async () => {
+    createTestRuntime({ path: '/about', editing: true })
+    expect(await render(<Copy field="heroTitle" />)).toContain('data-copy-mirror="content/about"')
+  })
+
+  it('records the requested locale, not the fallback source', async () => {
+    createTestRuntime({ path: '/de/about', editing: true })
+    const html = await render(<Copy field="heroTitle" />)
+    expect(html).toContain('data-copy-locale="de"')
+    expect(html).toContain('>About us<')
+  })
+})
