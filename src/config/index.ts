@@ -1,0 +1,151 @@
+/**
+ * Public configuration surface. Imported by the host project's
+ * `copy-ink.config.ts` via `defineConfig`.
+ */
+
+export type FieldType = 'text' | 'richtext' | 'image' | 'date' | 'number' | 'boolean' | 'select'
+
+interface FieldCommon {
+  /** Human label shown in the editor. Defaults to a prettified key name. */
+  label?: string
+  required?: boolean
+  /**
+   * `false` locks the field in the editor (legal copy, pricing) while leaving
+   * it fully readable by code. Defaults to `true`.
+   */
+  editable?: boolean
+  /** Helper text shown under the input in the editor. */
+  description?: string
+}
+
+export interface TextField extends FieldCommon {
+  type: 'text'
+  multiline?: boolean
+  maxLength?: number
+}
+
+export interface RichTextField extends FieldCommon {
+  type: 'richtext'
+}
+
+export interface ImageField extends FieldCommon {
+  type: 'image'
+}
+
+export interface DateField extends FieldCommon {
+  type: 'date'
+}
+
+export interface NumberField extends FieldCommon {
+  type: 'number'
+  min?: number
+  max?: number
+  step?: number
+}
+
+export interface BooleanField extends FieldCommon {
+  type: 'boolean'
+}
+
+export interface SelectOption {
+  label: string
+  value: string
+}
+
+export interface SelectField extends FieldCommon {
+  type: 'select'
+  options: ReadonlyArray<string | SelectOption>
+}
+
+export type FieldSchema =
+  | TextField
+  | RichTextField
+  | ImageField
+  | DateField
+  | NumberField
+  | BooleanField
+  | SelectField
+
+export interface OrderBy {
+  field: string
+  direction: 'asc' | 'desc'
+}
+
+export interface CollectionSchema {
+  /** Human label for the editor's collection list. */
+  label?: string
+  /**
+   * Directory holding the collection's items, relative to the locale's content
+   * root. Conventionally `_collections/<name>`.
+   */
+  path: string
+  /** Field whose value seeds a new item's slug. */
+  slugFrom: string
+  orderBy?: OrderBy
+  fields: Record<string, FieldSchema>
+}
+
+export type MissingFieldBehaviour = 'empty' | 'key' | 'error'
+export type LocaleFallback = 'default' | 'empty'
+export type PublishStrategy = 'direct'
+
+export interface ImagesConfig {
+  /**
+   * Hosts a client is allowed to paste a remote image URL from. Written to
+   * `.copy-ink/image-hosts.json` for `next.config` to consume. A leading
+   * `*.` matches one level of subdomain.
+   */
+  allowedHosts?: string[]
+  /** Rejected above this size at upload time. Defaults to 8 MB. */
+  maxUploadBytes?: number
+}
+
+export interface AuthConfig {
+  provider: 'github'
+  /** GitHub logins or email addresses permitted to edit. */
+  allowlist: string[]
+}
+
+export interface BackendConfig {
+  type: 'github' | 'local'
+  /** `owner/repo`. Required when `type` is `github`. */
+  repo?: string
+  branch?: string
+  /** v1 supports `direct` only; `branch` lands in v2. */
+  strategy?: PublishStrategy
+}
+
+export interface CopyInkConfig {
+  /** Content root, relative to the project root. Defaults to `content`. */
+  contentDir?: string
+  /** Next's static directory. Defaults to `public`. */
+  publicDir?: string
+  defaultLocale?: string
+  locales?: string[]
+  /** Inject `meta:` from the route's content file into `generateMetadata`. */
+  autoMetadata?: boolean
+  missingField?: MissingFieldBehaviour
+  localeFallback?: LocaleFallback
+  images?: ImagesConfig
+  auth?: AuthConfig
+  backend?: BackendConfig
+  collections?: Record<string, CollectionSchema>
+  /** Mount point of copy-ink's route handler. Defaults to `/api/copy-ink`. */
+  apiPath?: string
+  /** Sign-in page path. Defaults to `/admin`. */
+  adminPath?: string
+}
+
+/**
+ * Identity helper that preserves literal types so collection names, field keys
+ * and locales flow through to generated types and editor autocomplete.
+ */
+export function defineConfig<const T extends CopyInkConfig>(config: T): T {
+  return config
+}
+
+export type {
+  ResolvedCollection,
+  ResolvedConfig,
+} from './resolve.js'
+export { resolveConfig, validateConfig } from './resolve.js'

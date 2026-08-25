@@ -1,0 +1,316 @@
+import { CopyInkError, hasErrors, issue, type Issue } from '../core/errors.js'
+import type {
+  BackendConfig,
+  CollectionSchema,
+  CopyInkConfig,
+  FieldSchema,
+  LocaleFallback,
+  MissingFieldBehaviour,
+  OrderBy,
+  PublishStrategy,
+} from './index.js'
+
+export interface ResolvedCollection {
+  readonly name: string
+  readonly label: string
+  readonly path: string
+  readonly slugFrom: string
+  readonly orderBy: OrderBy | null
+  readonly fields: Readonly<Record<string, FieldSchema>>
+}
+
+export interface ResolvedConfig {
+  readonly contentDir: string
+  readonly publicDir: string
+  /** Directory under `publicDir` mirroring the content tree for images. */
+  readonly imageMirror: string
+  readonly defaultLocale: string
+  readonly locales: readonly string[]
+  readonly autoMetadata: boolean
+  readonly missingField: MissingFieldBehaviour
+  readonly localeFallback: LocaleFallback
+  readonly images: {
+    readonly allowedHosts: readonly string[]
+    readonly maxUploadBytes: number
+  }
+  readonly auth: {
+    readonly provider: 'github'
+    readonly allowlist: readonly string[]
+  }
+  readonly backend: {
+    readonly type: 'github' | 'local'
+    readonly repo: string | null
+    readonly branch: string
+    readonly strategy: PublishStrategy
+  }
+  readonly collections: Readonly<Record<string, ResolvedCollection>>
+  readonly apiPath: string
+  readonly adminPath: string
+}
+
+const DEFAULT_MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+/** Keys that may never be used as a content field name. */
+const RESERVED_FIELD_NAMES = new Set(['meta'])
+
+const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/
+const HOSTNAME = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
+const REPO_SLUG = /^[\w.-]+\/[\w.-]+$/
+
+function prettifyKey(key: string): string {
+  const spaced = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+function normaliseDir(value: string): string {
+  return value.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
+}
+
+function normalisePath(value: string): string {
+  const trimmed = value.replace(/\/+$/g, '')
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+}
+
+function validateFields(
+  collectionName: string,
+  fields: Record<string, FieldSchema> | undefined,
+  out: Issue[],
+): void {
+  if (!fields || Object.keys(fields).length === 0) {
+    out.push(
+      issue('error', 'collection-no-fields', `Collection "${collectionName}" declares no fields.`, {
+        hint: 'Add at least one field so the editor knows what to render.',
+      }),
+    )
+    return
+  }
+
+  for (const [key, field] of Object.entries(fields)) {
+    const where = `${collectionName}.${key}`
+
+    if (key.startsWith('_')) {
+      out.push(
+        issue('error', 'reserved-prefix', `Field "${where}" starts with "_", a reserved prefix.`, {
+          hint: 'Keys beginning with "_" are reserved for _type, _draft, _order and _locked.',
+        }),
+      )
+    } else if (RESERVED_FIELD_NAMES.has(key)) {
+      out.push(
+        issue('error', 'reserved-key', `Field "${where}" uses the reserved key "${key}".`, {
+          hint: '"meta" is reserved unconditionally so enabling autoMetadata later cannot break content.',
+        }),
+      )
+    } else if (key.includes('.')) {
+      out.push(
+        issue('error', 'invalid-key', `Field "${where}" contains ".", the path separator.`, {
+          hint: 'Rename the field; dots may only separate path segments.',
+        }),
+      )
+    } else if (!CAMEL_CASE.test(key)) {
+      out.push(
+        issue('error', 'not-camel-case', `Field "${where}" is not camelCase.`, {
+          hint: 'copy-ink enforces camelCase field keys.',
+        }),
+      )
+    }
+
+    if (field.type === 'select' && (!field.options || field.options.length === 0)) {
+      out.push(
+        issue('error', 'select-no-options', `Select field "${where}" has no options.`, {
+          hint: 'Add an `options` array of strings or { label, value } objects.',
+        }),
+      )
+    }
+  }
+}
+
+function validateCollection(name: string, collection: CollectionSchema, out: Issue[]): void {
+  if (!name.startsWith('_') && !CAMEL_CASE.test(name)) {
+    out.push(
+      issue('error', 'collection-name', `Collection name "${name}" is not camelCase.`, {
+        hint: 'Collection names become route-visible identifiers; keep them camelCase.',
+      }),
+    )
+  }
+
+  if (!collection.path || collection.path.trim() === '') {
+    out.push(issue('error', 'collection-path', `Collection "${name}" has no path.`))
+  } else {
+    const normalised = normaliseDir(collection.path)
+    if (normalised.split('/').includes('..')) {
+      out.push(
+        issue('error', 'collection-path-escape', `Collection "${name}" path escapes the content root.`, {
+          hint: 'Use a path relative to the content directory, e.g. "_collections/posts".',
+        }),
+      )
+    }
+  }
+
+  validateFields(name, collection.fields, out)
+
+  const fieldKeys = new Set(Object.keys(collection.fields ?? {}))
+
+  if (!collection.slugFrom) {
+    out.push(issue('error', 'collection-slug-from', `Collection "${name}" has no slugFrom.`))
+  } else if (!fieldKeys.has(collection.slugFrom)) {
+    out.push(
+      issue('error', 'collection-slug-from', `Collection "${name}" slugFrom "${collection.slugFrom}" is not a declared field.`, {
+        hint: `Declared fields: ${[...fieldKeys].join(', ') || '(none)'}`,
+      }),
+    )
+  }
+
+  if (collection.orderBy && !fieldKeys.has(collection.orderBy.field)) {
+    out.push(
+      issue('error', 'collection-order-by', `Collection "${name}" orderBy field "${collection.orderBy.field}" is not a declared field.`),
+    )
+  }
+}
+
+function validateBackend(backend: BackendConfig | undefined, out: Issue[]): void {
+  if (!backend) return
+
+  if (backend.type === 'github' && !backend.repo) {
+    out.push(
+      issue('error', 'backend-repo', 'GitHub backend requires `backend.repo`.', {
+        hint: 'Set it to "owner/repo".',
+      }),
+    )
+  }
+
+  if (backend.repo && !REPO_SLUG.test(backend.repo)) {
+    out.push(
+      issue('error', 'backend-repo', `backend.repo "${backend.repo}" is not in "owner/repo" form.`),
+    )
+  }
+
+  if (backend.strategy && backend.strategy !== 'direct') {
+    out.push(
+      issue('error', 'backend-strategy', `backend.strategy "${backend.strategy}" is not supported in v1.`, {
+        hint: 'v1 supports "direct" only. Branch/PR publishing lands in v2.',
+      }),
+    )
+  }
+}
+
+/** Collects every problem with a config without throwing. */
+export function validateConfig(config: CopyInkConfig): Issue[] {
+  const out: Issue[] = []
+
+  const defaultLocale = config.defaultLocale ?? 'en'
+  const locales = config.locales ?? [defaultLocale]
+
+  if (locales.length === 0) {
+    out.push(issue('error', 'locales-empty', '`locales` must list at least one locale.'))
+  }
+
+  const seen = new Set<string>()
+  for (const locale of locales) {
+    if (seen.has(locale)) {
+      out.push(issue('error', 'locale-duplicate', `Locale "${locale}" is listed more than once.`))
+    }
+    seen.add(locale)
+    if (locale.includes('/')) {
+      out.push(issue('error', 'locale-invalid', `Locale "${locale}" may not contain "/".`))
+    }
+  }
+
+  if (!seen.has(defaultLocale)) {
+    out.push(
+      issue('error', 'default-locale', `defaultLocale "${defaultLocale}" is not present in \`locales\`.`, {
+        hint: `Add it to locales, or change defaultLocale to one of: ${locales.join(', ')}`,
+      }),
+    )
+  }
+
+  for (const host of config.images?.allowedHosts ?? []) {
+    if (!HOSTNAME.test(host)) {
+      out.push(
+        issue('error', 'image-host', `images.allowedHosts entry "${host}" is not a bare hostname.`, {
+          hint: 'Use "cdn.example.com" — no protocol, port or path. A leading "*." matches one subdomain level.',
+        }),
+      )
+    }
+  }
+
+  if (config.auth && config.auth.allowlist.length === 0) {
+    out.push(
+      issue('warning', 'auth-allowlist-empty', 'auth.allowlist is empty — nobody can edit.', {
+        hint: 'Add the client’s GitHub login or email address.',
+      }),
+    )
+  }
+
+  validateBackend(config.backend, out)
+
+  for (const [name, collection] of Object.entries(config.collections ?? {})) {
+    validateCollection(name, collection, out)
+  }
+
+  return out
+}
+
+/**
+ * Applies defaults and validates. Throws `CopyInkError('CONFIG_INVALID')` when
+ * any error-severity issue is present; warnings are returned on the result so
+ * the CLI can surface them.
+ */
+export function resolveConfig(config: CopyInkConfig): {
+  config: ResolvedConfig
+  warnings: Issue[]
+} {
+  const issues = validateConfig(config)
+  if (hasErrors(issues)) {
+    const errors = issues.filter((i) => i.severity === 'error')
+    throw new CopyInkError(
+      'CONFIG_INVALID',
+      `copy-ink.config is invalid:\n${errors.map((e) => `  • ${e.message}`).join('\n')}`,
+      { issues: errors },
+    )
+  }
+
+  const defaultLocale = config.defaultLocale ?? 'en'
+  const collections: Record<string, ResolvedCollection> = {}
+
+  for (const [name, collection] of Object.entries(config.collections ?? {})) {
+    collections[name] = {
+      name,
+      label: collection.label ?? prettifyKey(name),
+      path: normaliseDir(collection.path),
+      slugFrom: collection.slugFrom,
+      orderBy: collection.orderBy ?? null,
+      fields: { ...collection.fields },
+    }
+  }
+
+  return {
+    config: {
+      contentDir: normaliseDir(config.contentDir ?? 'content'),
+      publicDir: normaliseDir(config.publicDir ?? 'public'),
+      imageMirror: 'content',
+      defaultLocale,
+      locales: config.locales ?? [defaultLocale],
+      autoMetadata: config.autoMetadata ?? false,
+      missingField: config.missingField ?? 'empty',
+      localeFallback: config.localeFallback ?? 'default',
+      images: {
+        allowedHosts: config.images?.allowedHosts ?? [],
+        maxUploadBytes: config.images?.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
+      },
+      auth: {
+        provider: config.auth?.provider ?? 'github',
+        allowlist: config.auth?.allowlist ?? [],
+      },
+      backend: {
+        type: config.backend?.type ?? 'github',
+        repo: config.backend?.repo ?? null,
+        branch: config.backend?.branch ?? 'main',
+        strategy: config.backend?.strategy ?? 'direct',
+      },
+      collections,
+      apiPath: normalisePath(config.apiPath ?? '/api/copy-ink'),
+      adminPath: normalisePath(config.adminPath ?? '/admin'),
+    },
+    warnings: issues.filter((i) => i.severity === 'warning'),
+  }
+}
