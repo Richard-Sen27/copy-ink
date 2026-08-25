@@ -41,3 +41,17 @@ export async function getMetadata(options: { scope?: string; locale?: string } =
       : {}),
   }
 }
+
+/**
+ * Drop-in `generateMetadata` for a page whose `meta:` block should become its
+ * title and description:
+ *
+ * ```ts
+ * export { generateMetadata } from 'copy-ink/server'
+ * ```
+ *
+ * This is as automatic as Next allows — a page must export the function itself.
+ */
+export async function generateMetadata(): Promise<CopyMetadata> {
+  return getMetadata()
+}

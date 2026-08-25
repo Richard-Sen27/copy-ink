@@ -38,7 +38,7 @@ export { CopyProvider } from './provider.js'
 export type { CopyProviderProps } from './provider.js'
 
 export { CopyInkScripts } from './scripts.js'
-export { getMetadata } from './metadata.js'
+export { generateMetadata, getMetadata } from './metadata.js'
 export type { CopyMetadata } from './metadata.js'
 
 export { createCopyInkHandler, safeReturnPath } from './handler.js'

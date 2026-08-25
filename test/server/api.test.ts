@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { getCopy, getItem, getList, getSlugs } from '../../src/server/api.js'
-import { getMetadata } from '../../src/server/metadata.js'
+import { generateMetadata, getMetadata } from '../../src/server/metadata.js'
 import { resetRuntime } from '../../src/server/runtime.js'
 import { createTestRuntime } from '../helpers/runtime.js'
 
@@ -118,6 +118,15 @@ describe('getMetadata', () => {
   it('ignores a meta value that is not a mapping', async () => {
     createTestRuntime({ path: '/', files: { 'site/content/_index.yml': 'meta: "just a string"\n' } })
     expect(await getMetadata()).toEqual({})
+  })
+
+  it('is re-exportable as a page generateMetadata', async () => {
+    createTestRuntime({
+      path: '/contact',
+      files: { 'site/content/contact.yml': 'meta:\n  title: "Contact"\n' },
+    })
+
+    expect(await generateMetadata()).toMatchObject({ title: 'Contact' })
   })
 
   it('reads another scope on request', async () => {
