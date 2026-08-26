@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`copy-ink init`.** Scaffolds the config, setup module, middleware, route handler, sign-in
+  page and a first content file into an existing App Router project, then wires the root layout,
+  `tsconfig.json`, `package.json` and `.gitignore`. Detects `src/app` and JavaScript projects,
+  keeps anything already there without `--force`, and previews with `--dry-run`.
+
 - **Edit and view modes in the editor toolbar.** View mode hands the page back to the site —
   links, menus and forms behave as a visitor's — while keeping the toolbar and the pending
   changeset. The mode is remembered for the browser session.

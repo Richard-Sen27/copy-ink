@@ -1,21 +1,32 @@
 import { isCopyInkError } from '../core/errors.js'
+import { nodeFs } from '../core/node-fs.js'
 import { loadContext } from './context.js'
 import { check } from './commands/check.js'
 import { doctor } from './commands/doctor.js'
 import { i18n } from './commands/i18n.js'
+import { init } from './commands/init.js'
 import { migrate } from './commands/migrate.js'
 import { prune } from './commands/prune.js'
 import { types } from './commands/types.js'
-import type { Command, CommandArgs } from './commands/shared.js'
+import type { Command, CommandArgs, StandaloneCommand } from './commands/shared.js'
 import { formatIssues, summarise, useColour } from './report.js'
 
-const COMMANDS: Record<string, { run: Command; summary: string }> = {
-  check: { run: check, summary: 'lint naming, reserved words, file forms, missing and dead keys' },
-  i18n: { run: i18n, summary: 'compare locales key by key' },
-  types: { run: types, summary: 'regenerate the manifest and TypeScript types' },
-  prune: { run: prune, summary: 'find (and with --delete, remove) orphaned images' },
-  migrate: { run: migrate, summary: '--locale-folders: move root content into content/<defaultLocale>/' },
-  doctor: { run: doctor, summary: 'check config, credentials and Next wiring' },
+/**
+ * `init` writes the config the others load, so it runs against the bare project
+ * rather than a resolved context.
+ */
+type CommandEntry =
+  | { kind: 'standalone'; run: StandaloneCommand; summary: string }
+  | { kind: 'configured'; run: Command; summary: string }
+
+const COMMANDS: Record<string, CommandEntry> = {
+  init: { kind: 'standalone', run: init, summary: 'scaffold copy-ink into an existing Next.js app' },
+  check: { kind: 'configured', run: check, summary: 'lint naming, reserved words, file forms, missing and dead keys' },
+  i18n: { kind: 'configured', run: i18n, summary: 'compare locales key by key' },
+  types: { kind: 'configured', run: types, summary: 'regenerate the manifest and TypeScript types' },
+  prune: { kind: 'configured', run: prune, summary: 'find (and with --delete, remove) orphaned images' },
+  migrate: { kind: 'configured', run: migrate, summary: '--locale-folders: move root content into content/<defaultLocale>/' },
+  doctor: { kind: 'configured', run: doctor, summary: 'check config, credentials and Next wiring' },
 }
 
 export function parseArgs(argv: readonly string[]): { command: string | null; args: CommandArgs } {
@@ -57,6 +68,7 @@ export function helpText(): string {
     '  --root=<path>     run against a different project root',
     '  --help            show this help',
     '',
+    '`init` also takes --repo=<owner/repo>, --locale=<code>, --force and --dry-run.',
     '`check` and `i18n` exit non-zero when they find errors, for CI.',
   ].join('\n')
 }
@@ -87,12 +99,19 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
   const colour = useColour()
 
   try {
-    const ctx = await loadContext({
-      ...(args.options.has('root') ? { root: args.options.get('root')! } : {}),
-      ...(args.options.has('config') ? { configPath: args.options.get('config')! } : {}),
-    })
-
-    const result = await entry.run(ctx, args)
+    const result =
+      entry.kind === 'standalone'
+        ? await entry.run(
+            { root: (args.options.get('root') ?? process.cwd()).replace(/\/+$/g, ''), fs: nodeFs },
+            args,
+          )
+        : await entry.run(
+            await loadContext({
+              ...(args.options.has('root') ? { root: args.options.get('root')! } : {}),
+              ...(args.options.has('config') ? { configPath: args.options.get('config')! } : {}),
+            }),
+            args,
+          )
 
     for (const line of result.lines) log(line)
     if (result.issues.length > 0) {

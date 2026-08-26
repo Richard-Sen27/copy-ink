@@ -6,13 +6,21 @@ import { memoryFs, type ContentFs } from '../../src/core/fs.js'
 import { check } from '../../src/cli/commands/check.js'
 import { doctor } from '../../src/cli/commands/doctor.js'
 import { i18n } from '../../src/cli/commands/i18n.js'
+import { init } from '../../src/cli/commands/init.js'
 import { migrate, planLocaleFolders } from '../../src/cli/commands/migrate.js'
 import { findOrphans, prune } from '../../src/cli/commands/prune.js'
 import { types } from '../../src/cli/commands/types.js'
+import type { ProjectContext } from '../../src/cli/commands/shared.js'
 import type { CliContext } from '../../src/cli/context.js'
 import { findConfigFile } from '../../src/cli/context.js'
 import { helpText, parseArgs, run } from '../../src/cli/index.js'
 import { formatIssues, summarise, useColour } from '../../src/cli/report.js'
+import {
+  addGitignoreEntry,
+  addTsconfigInclude,
+  addTypesScripts,
+  wireRootLayout,
+} from '../../src/cli/scaffold.js'
 import { baseConfig, defaultFiles } from '../helpers/runtime.js'
 
 const config = resolveConfig(baseConfig).config
@@ -40,6 +48,41 @@ function makeContext(extra: Record<string, string> = {}): CliContext & { fs: Con
 
 const noArgs = { flags: new Set<string>(), options: new Map<string, string>(), positional: [] }
 const withFlags = (...flags: string[]) => ({ ...noArgs, flags: new Set(flags) })
+const withOptions = (options: Record<string, string>) => ({
+  ...noArgs,
+  options: new Map(Object.entries(options)),
+})
+
+const LAYOUT = `import './globals.css'
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+      </body>
+    </html>
+  )
+}
+`
+
+const PACKAGE_JSON = `{
+  "name": "site",
+  "scripts": { "dev": "next dev", "build": "next build" },
+  "dependencies": { "copy-ink": "^0.1.0", "next": "^16.3.3" }
+}
+`
+
+function makeProject(extra: Record<string, string> = {}): ProjectContext & { fs: ContentFs } {
+  const fs = memoryFs({
+    'site/package.json': PACKAGE_JSON,
+    'site/tsconfig.json': '{\n  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"]\n}\n',
+    'site/app/layout.tsx': LAYOUT,
+    ...extra,
+  })
+
+  return { root: 'site', fs }
+}
 
 describe('parseArgs', () => {
   it('reads a command, flags and options', () => {
@@ -285,6 +328,237 @@ describe('migrate --locale-folders', () => {
   })
 })
 
+describe('scaffold edits', () => {
+  it('wires a root layout after its imports, multi-line ones included', () => {
+    const source = "import type { Metadata } from 'next'\nimport {\n  Geist,\n} from 'next/font/google'\n\nexport default () => (\n  <html>\n    <body>\n      {children}\n    </body>\n  </html>\n)\n"
+    const wiring = wireRootLayout(source, '../copy-ink.setup')
+
+    expect(wiring.status).toBe('wired')
+    const wired = wiring.status === 'wired' ? wiring.source : ''
+
+    // Cutting a multi-line import in half is the failure mode worth guarding.
+    expect(wired).toContain("import {\n  Geist,\n} from 'next/font/google'\n")
+    expect(wired).toContain("import { CopyInkScripts } from 'copy-ink/server'")
+    expect(wired).toContain("import '../copy-ink.setup'")
+    expect(wired).toContain('      <CopyInkScripts />\n    </body>')
+  })
+
+  it('gives the component its own line when the body was written inline', () => {
+    const wiring = wireRootLayout('export default () => (\n  <html>\n    <body>{children}</body>\n  </html>\n)\n', './s')
+
+    expect(wiring.status === 'wired' && wiring.source).toContain(
+      '    <body>{children}\n      <CopyInkScripts />\n    </body>',
+    )
+  })
+
+  it('stays below a directive when there is no import to follow', () => {
+    const wiring = wireRootLayout("'use client'\nexport default () => <body></body>\n", './s')
+
+    expect(wiring.status === 'wired' && wiring.source.startsWith("'use client'\nimport {")).toBe(true)
+  })
+
+  it('leaves an already-wired layout alone', () => {
+    expect(wireRootLayout('<body><CopyInkScripts /></body>', './s').status).toBe('already')
+  })
+
+  it('refuses a layout it cannot anchor to', () => {
+    expect(wireRootLayout('export default () => <div />', './s').status).toBe('unrecognised')
+  })
+
+  it('adds .copy-ink to tsconfig include in place', () => {
+    expect(addTsconfigInclude('{\n  "include": [\n    "next-env.d.ts"\n  ]\n}\n')).toBe(
+      '{\n  "include": [\n    ".copy-ink",\n    "next-env.d.ts"\n  ]\n}\n',
+    )
+    expect(addTsconfigInclude('{ "include": ["a"] }')).toBe('{ "include": [".copy-ink", "a"] }')
+  })
+
+  it('leaves a tsconfig with no include, or one already listing it, alone', () => {
+    expect(addTsconfigInclude('{ "include": [".copy-ink"] }')).toBeNull()
+    expect(addTsconfigInclude('{ "compilerOptions": {} }')).toBeNull()
+  })
+
+  it('never leaves a trailing comma in an empty include', () => {
+    const updated = addTsconfigInclude('{ "include": [] }')
+
+    expect(updated).toBe('{ "include": [".copy-ink"] }')
+    expect(() => JSON.parse(updated!)).not.toThrow()
+  })
+
+  it('adds a types hook only for the scripts a project has', () => {
+    const updated = addTypesScripts('{\n  "scripts": { "build": "next build" }\n}\n')
+
+    expect(JSON.parse(updated!).scripts).toEqual({
+      build: 'next build',
+      prebuild: 'copy-ink types',
+    })
+    expect(addTypesScripts('{\n  "scripts": { "build": "x", "prebuild": "mine" }\n}\n')).toBeNull()
+    expect(addTypesScripts('{ "name": "x" }')).toBeNull()
+  })
+
+  it('appends .copy-ink to a gitignore once', () => {
+    expect(addGitignoreEntry('node_modules')).toBe('node_modules\n.copy-ink/\n')
+    expect(addGitignoreEntry('node_modules\n.copy-ink/\n')).toBeNull()
+  })
+})
+
+describe('init', () => {
+  const scaffolded = [
+    'site/copy-ink.config.ts',
+    'site/copy-ink.setup.ts',
+    'site/middleware.ts',
+    'site/app/api/copy-ink/[...copyInk]/route.ts',
+    'site/app/admin/page.tsx',
+    'site/content/_index.yml',
+  ]
+
+  it('writes every piece of wiring a project is missing', async () => {
+    const ctx = makeProject()
+    const result = await init(ctx, noArgs)
+
+    for (const file of scaffolded) expect(ctx.fs.exists(file)).toBe(true)
+    expect(result.exitCode).toBe(0)
+  })
+
+  it('points the route handler at the setup module from its own depth', async () => {
+    const ctx = makeProject()
+    await init(ctx, noArgs)
+
+    expect(ctx.fs.readFile('site/app/api/copy-ink/[...copyInk]/route.ts')).toContain(
+      "import copyInk from '../../../../copy-ink.setup'",
+    )
+  })
+
+  it('wires the root layout it found', async () => {
+    const ctx = makeProject()
+    await init(ctx, noArgs)
+
+    const layout = ctx.fs.readFile('site/app/layout.tsx')
+    expect(layout).toContain('<CopyInkScripts />')
+    expect(layout).toContain("import '../copy-ink.setup'")
+  })
+
+  it('updates tsconfig, package scripts and the gitignore', async () => {
+    const ctx = makeProject({ 'site/.gitignore': 'node_modules\n' })
+    await init(ctx, noArgs)
+
+    expect(ctx.fs.readFile('site/tsconfig.json')).toContain('".copy-ink"')
+    expect(JSON.parse(ctx.fs.readFile('site/package.json')).scripts.predev).toBe('copy-ink types')
+    expect(ctx.fs.readFile('site/.gitignore')).toContain('.copy-ink/')
+  })
+
+  it('changes nothing on --dry-run', async () => {
+    const ctx = makeProject()
+    const result = await init(ctx, withFlags('dry-run'))
+
+    expect(ctx.fs.exists('site/copy-ink.config.ts')).toBe(false)
+    expect(ctx.fs.readFile('site/app/layout.tsx')).toBe(LAYOUT)
+    expect(result.lines.some((line) => line.startsWith('Would write'))).toBe(true)
+  })
+
+  it('keeps files it already finds, unless forced', async () => {
+    const ctx = makeProject({ 'site/copy-ink.config.mjs': '// mine\n' })
+    await init(ctx, noArgs)
+
+    expect(ctx.fs.readFile('site/copy-ink.config.mjs')).toBe('// mine\n')
+    expect(ctx.fs.exists('site/copy-ink.config.ts')).toBe(false)
+
+    await init(ctx, withFlags('force'))
+    expect(ctx.fs.readFile('site/copy-ink.config.ts')).toContain('defineConfig')
+  })
+
+  it('is safe to run twice', async () => {
+    const ctx = makeProject()
+    await init(ctx, noArgs)
+    const layout = ctx.fs.readFile('site/app/layout.tsx')
+
+    await init(ctx, noArgs)
+    expect(ctx.fs.readFile('site/app/layout.tsx')).toBe(layout)
+  })
+
+  it('follows a src/app project, middleware included', async () => {
+    const fs = memoryFs({
+      'site/package.json': PACKAGE_JSON,
+      'site/tsconfig.json': '{ "include": ["**/*.ts"] }',
+      'site/src/app/layout.tsx': LAYOUT,
+    })
+
+    await init({ root: 'site', fs }, noArgs)
+
+    expect(fs.exists('site/src/middleware.ts')).toBe(true)
+    expect(fs.readFile('site/src/app/layout.tsx')).toContain("import '../../copy-ink.setup'")
+  })
+
+  it('writes JavaScript for a project without a tsconfig', async () => {
+    const fs = memoryFs({ 'site/package.json': PACKAGE_JSON, 'site/app/layout.js': LAYOUT })
+    await init({ root: 'site', fs }, noArgs)
+
+    expect(fs.exists('site/copy-ink.config.mjs')).toBe(true)
+    expect(fs.readFile('site/copy-ink.setup.js')).toContain("from './copy-ink.config.mjs'")
+    expect(fs.exists('site/app/admin/page.jsx')).toBe(true)
+  })
+
+  it('warns rather than overwriting middleware that is not copy-ink’s', async () => {
+    const ctx = makeProject({ 'site/middleware.ts': 'export function middleware() {}\n' })
+    const result = await init(ctx, noArgs)
+
+    expect(ctx.fs.readFile('site/middleware.ts')).toBe('export function middleware() {}\n')
+    expect(result.issues.some((entry) => entry.code === 'middleware-not-wired')).toBe(true)
+  })
+
+  it('writes a GitHub backend when given a repo', async () => {
+    const ctx = makeProject()
+    await init(ctx, withOptions({ repo: 'acme/site', locale: 'de' }))
+
+    const written = ctx.fs.readFile('site/copy-ink.config.ts')
+    expect(written).toContain("backend: { type: 'github', repo: 'acme/site' }")
+    expect(written).toContain("defaultLocale: 'de'")
+  })
+
+  it('refuses a repo that is not owner/repo', async () => {
+    const result = await init(makeProject(), withOptions({ repo: 'nope' }))
+
+    expect(result.exitCode).toBe(1)
+    expect(result.issues[0]?.code).toBe('backend-repo')
+  })
+
+  it('refuses a directory that is not a Next project', async () => {
+    expect((await init({ root: 'site', fs: memoryFs() }, noArgs)).issues[0]?.code).toBe(
+      'no-package-json',
+    )
+    expect(
+      (await init({ root: 'site', fs: memoryFs({ 'site/package.json': '{}' }) }, noArgs)).issues[0]
+        ?.code,
+    ).toBe('no-app-dir')
+  })
+
+  it('warns when the package is not installed yet', async () => {
+    const ctx = makeProject({ 'site/package.json': '{ "dependencies": { "next": "^16.0.0" } }' })
+    const result = await init(ctx, noArgs)
+
+    expect(result.issues.some((entry) => entry.code === 'not-installed')).toBe(true)
+  })
+
+  it('leaves doctor with nothing to complain about', async () => {
+    const ctx = makeProject({ 'site/next.config.mjs': 'export default {}\n' })
+    await init(ctx, noArgs)
+
+    const local = resolveConfig({ ...baseConfig, images: { allowedHosts: [] } }).config
+    const result = await doctor(
+      {
+        root: 'site',
+        configPath: 'site/copy-ink.config.ts',
+        config: local,
+        warnings: [],
+        fs: ctx.fs,
+        store: new ContentStore({ root: 'site', config: local, fs: ctx.fs, cache: false }),
+      },
+      noArgs,
+    )
+
+    expect(result.issues).toEqual([])
+  })
+})
+
 describe('doctor', () => {
   it('reports each missing piece of wiring', async () => {
     const result = await doctor(makeContext(), noArgs)
@@ -388,7 +662,7 @@ describe('run', () => {
   })
 
   it('lists every documented command in the help text', () => {
-    for (const command of ['check', 'i18n', 'types', 'prune', 'migrate', 'doctor']) {
+    for (const command of ['init', 'check', 'i18n', 'types', 'prune', 'migrate', 'doctor']) {
       expect(helpText()).toContain(`copy-ink ${command}`)
     }
   })

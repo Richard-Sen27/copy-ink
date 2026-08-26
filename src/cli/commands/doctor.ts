@@ -1,10 +1,9 @@
 import { issue, type Issue } from '../../core/errors.js'
 import { listSourceFiles } from '../../manifest/build.js'
 import type { Command, CommandResult } from './shared.js'
-import { exitCodeFor } from './shared.js'
+import { exitCodeFor, MIDDLEWARE_FILES } from './shared.js'
 
 const NEXT_CONFIG_FILES = ['next.config.mjs', 'next.config.js', 'next.config.ts']
-const MIDDLEWARE_FILES = ['middleware.ts', 'middleware.js', 'src/middleware.ts', 'src/middleware.js']
 
 function readFirst(
   ctx: Parameters<Command>[0],

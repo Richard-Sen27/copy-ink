@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: CLI
-description: check, i18n, types, prune, migrate and doctor.
+description: init, check, i18n, types, prune, migrate and doctor.
 ---
 
 # CLI
@@ -11,6 +11,7 @@ npx copy-ink <command> [options]
 ```
 
 ```
+copy-ink init       scaffold copy-ink into an existing Next.js app
 copy-ink check      lint naming, reserved words, file forms, missing and dead keys
 copy-ink i18n       compare locales key by key
 copy-ink types      regenerate the manifest and TypeScript types
@@ -30,6 +31,59 @@ These are developer-facing only. None of them is exposed in the editor UI.
 | `--help` | Show help |
 
 Output is colourised when the terminal supports it and `NO_COLOR` is unset.
+
+## `init`
+
+```bash
+npx copy-ink init
+npx copy-ink init --dry-run
+npx copy-ink init --repo=you/your-site
+```
+
+Does the [quick start](../getting-started/quick-start.mdx) for you, in an
+existing App Router project. There is no separate starter template: run
+`create-next-app` for a new site, then `init` inside it.
+
+It writes what is missing:
+
+| File | |
+| --- | --- |
+| `copy-ink.config.ts` | Local backend by default; `--repo` switches it to GitHub |
+| `copy-ink.setup.ts` | The one `setupCopyInk()` call |
+| `middleware.ts` | Only when there is no middleware at all |
+| `app/api/copy-ink/[...copyInk]/route.ts` | Handler, with the right relative import back to the setup module |
+| `app/admin/page.tsx` | The sign-in page |
+| `content/_index.yml` | A first field to click |
+
+And edits what you already own:
+
+- **The root layout** — adds the setup import and renders `<CopyInkScripts />`
+  before `</body>`.
+- **`tsconfig.json`** — adds `.copy-ink` to `include`, in place, so comments and
+  key order survive.
+- **`package.json`** — adds `predev` and `prebuild` hooks running `copy-ink
+  types`, for the `dev` and `build` scripts that exist.
+- **`.gitignore`** — ignores `.copy-ink/`, if you have one.
+
+`src/app` is detected and followed; a project with no `tsconfig.json` gets the
+JavaScript forms instead.
+
+| Option | Description |
+| --- | --- |
+| `--repo=<owner/repo>` | Write a GitHub backend rather than the local one |
+| `--locale=<code>` | `defaultLocale` for the generated config (default `en`) |
+| `--dry-run` | Print the plan, write nothing |
+| `--force` | Overwrite the generated files it would otherwise keep |
+
+Nothing is overwritten without `--force`, and re-running it is safe. It refuses
+outright — exit 1, nothing written — on a directory with no `package.json`, no
+`app/` or `src/app/`, or a `--repo` that is not `owner/repo`.
+
+Two things it will not do, and warns about instead: rewrite middleware that is
+not copy-ink's (compose it yourself with `createCopyInkMiddleware`), and edit a
+root layout it cannot find a `</body>` in.
+
+Finish with `npx copy-ink types` and `npx copy-ink doctor`.
 
 ## `check`
 

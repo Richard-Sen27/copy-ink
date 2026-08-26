@@ -61,6 +61,17 @@ npm install copy-ink
 `react`, `react-dom` and `next` are peer dependencies. copy-ink itself adds only
 [`yaml`](https://github.com/eemeli/yaml) and [`marked`](https://github.com/markedjs/marked).
 
+```sh
+npx copy-ink init
+```
+
+Scaffolds the config, the setup module, the middleware, the route handler and the sign-in page
+into an existing App Router project, and wires your root layout, `tsconfig` and `package.json`.
+There is no separate starter template — run `create-next-app` for a new site, then `init` inside
+it. `--dry-run` prints the plan first; nothing is overwritten without `--force`.
+
+The quick start below is what it writes, and what to change afterwards.
+
 ## Quick start
 
 ### 1. Configure

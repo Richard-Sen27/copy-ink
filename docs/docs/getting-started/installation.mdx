@@ -29,6 +29,21 @@ your project already has. It adds only two runtime dependencies of its own:
 [`yaml`](https://github.com/eemeli/yaml) for the comment-preserving round trip,
 and [`marked`](https://github.com/markedjs/marked) for rich text.
 
+## Or skip the wiring
+
+```bash
+npx copy-ink init
+```
+
+Writes everything on this page and in the [quick start](./quick-start.mdx) —
+config, setup module, middleware, route handler, sign-in page, a first content
+file — and edits your root layout, `tsconfig.json` and `package.json` to match.
+`--dry-run` prints the plan first, and nothing is overwritten without `--force`.
+
+There is no separate starter template: for a new site, run `create-next-app` and
+then `init` inside it. The rest of these pages explain what it wrote, which is
+what you will want when you come to change any of it.
+
 ## Create the config
 
 ```ts title="copy-ink.config.ts"
