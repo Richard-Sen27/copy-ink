@@ -10,6 +10,8 @@ export interface CopyInkRuntime {
   readonly config: ResolvedConfig
   readonly store: ContentStore
   readonly sessions: SessionStore
+  /** For the few readers that need more of the project than its content. */
+  readonly fs: ContentFs
   /** Pathname of the request being rendered, or null outside a request. */
   requestPath(): Promise<string | null>
   /**
@@ -88,6 +90,7 @@ export function setupCopyInk(config: CopyInkConfig, options: SetupOptions): Copy
     config: resolved,
     store,
     sessions,
+    fs: options.fs,
     requestPath: options.requestPath ?? defaultRequestPath,
     editorSession: options.editorSession ?? makeDefaultEditorSession(sessions),
   }

@@ -501,11 +501,17 @@ menus, forms all behave as a visitor's — with pending edits still applied and 
 there. For a single link there is a shortcut: hold ⌘ (Ctrl elsewhere) and click. The mode is
 remembered for the session, so browsing does not reset at every navigation.
 
-**The floating toolbar** covers the mode switch, collections (list, create, delete, reorder, and
-hide/publish via `_draft`), a site map, the locale switcher, a changeset badge, and Publish. Item creation is
+**The floating toolbar** covers the mode switch, the current page, the locale switcher, a changeset
+badge, and Publish. The current page opens the **Content panel**: the site's pages as a tree on the
+left with the one you are on marked, the selected collection's items on the right — Open,
+hide/publish via `_draft`, reorder, delete, New item — and a filter across both. Item creation is
 driven entirely by the collection schema; slugs are generated from `slugFrom`, checked for
-uniqueness, and editable before the first save. Editing an item happens on the page, by clicking
-it — the panel is for managing which items exist.
+uniqueness, and editable before the first save. Editing an item still happens on its page, by
+clicking the text; the panel gets you there.
+
+**Open** needs to know which route renders one item. `copy-ink types` derives it from your JSX — a
+page file naming the collection under a dynamic segment gives `/blog/[slug]` — and a collection's
+`route` key overrides it when the scan cannot tell.
 
 **Publishing.** Edits accumulate client-side for the whole session and leave as one commit.
 There is a before/after diff preview first. Editing a value back to its original drops the change

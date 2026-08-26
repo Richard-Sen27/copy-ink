@@ -7,7 +7,7 @@ import { anchorId, readAnchor, type Anchor } from './anchors.js'
 import { ApiError, EditorApi } from './api.js'
 import type { Changeset } from './changeset.js'
 import { ChangesPanel } from './ChangesPanel.js'
-import { CollectionsPanel } from './CollectionsPanel.js'
+import { ContentPanel } from './ContentPanel.js'
 import {
   applyImageOverride,
   applyTextOverride,
@@ -21,7 +21,6 @@ import {
 import { FieldPopover, type ImageEdit } from './FieldPopover.js'
 import type { ItemFormValues } from './ItemForm.js'
 import { isFollowModifier, isPassThroughClick, readMode, storeMode, type EditorMode } from './mode.js'
-import { SiteMapPanel } from './SiteMapPanel.js'
 import { Toolbar, type PanelId } from './Toolbar.js'
 import { useChanges } from './useChangeset.js'
 import type { EditorBootConfig } from './types.js'
@@ -353,11 +352,13 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
         />
       ) : null}
 
-      {panel === 'collections' ? (
-        <CollectionsPanel
+      {panel === 'content' ? (
+        <ContentPanel
           api={api}
           collections={boot.collections}
           locale={boot.locale}
+          defaultLocale={boot.defaultLocale}
+          scope={boot.scope}
           pendingSlugs={pendingSlugs}
           onCreate={(collection, values: ItemFormValues) =>
             changeset.createItem({
@@ -377,15 +378,6 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
           onReorder={(collection, order) =>
             changeset.reorderItems(collection, boot.locale, order)
           }
-          onClose={() => setPanel(null)}
-        />
-      ) : null}
-
-      {panel === 'sitemap' ? (
-        <SiteMapPanel
-          api={api}
-          locale={boot.locale}
-          defaultLocale={boot.defaultLocale}
           onNavigate={(href) => {
             window.location.href = href
           }}
@@ -416,6 +408,7 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
         changeCount={changes.length}
         activePanel={panel}
         mode={mode}
+        scope={boot.scope}
         locales={boot.locales}
         locale={boot.locale}
         publishing={publishing}

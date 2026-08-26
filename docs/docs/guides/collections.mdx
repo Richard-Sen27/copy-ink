@@ -127,6 +127,27 @@ Three layers, in priority order:
 2. `orderBy` passed to `<Copy.List>` / `getList`.
 3. `orderBy` on the collection schema.
 
+## Opening an item
+
+The editor's Content panel lists a collection's items with an **Open** button,
+which needs to know the route that renders one. `copy-ink types` works that out
+from your JSX — a page file that names the collection and sits under a dynamic
+segment is the item route:
+
+```
+app/blog/[slug]/page.tsx   ->   /blog/[slug]
+```
+
+Nothing to configure, but it does mean the button only appears after `types`
+has run. When the scan cannot tell — more than one dynamic segment in the route
+— declare it instead:
+
+```ts
+posts: { path: '_collections/posts', slugFrom: 'title', route: '/blog/[slug]', fields: { /* … */ } }
+```
+
+An explicit `route` always wins over the scan.
+
 ## Slugs
 
 New items get a slug generated from the `slugFrom` field, checked for

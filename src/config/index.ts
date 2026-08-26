@@ -81,6 +81,12 @@ export interface CollectionSchema {
   path: string
   /** Field whose value seeds a new item's slug. */
   slugFrom: string
+  /**
+   * Route rendering one item, e.g. `/blog/[slug]`, so the editor can offer to
+   * open one. Normally derived from your JSX by `copy-ink types`; set it when
+   * the scan cannot tell, or to override what it found.
+   */
+  route?: string
   orderBy?: OrderBy
   fields: Record<string, FieldSchema>
 }

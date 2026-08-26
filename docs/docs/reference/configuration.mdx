@@ -117,6 +117,7 @@ collections: {
     slugFrom: 'title',
     orderBy: { field: 'date', direction: 'desc' },
     fields: { /* … */ },
+    // route: '/blog/[slug]',  // only when the scan cannot work it out
   },
 }
 ```
@@ -126,11 +127,19 @@ collections: {
 | `label` | `string` | prettified name | Shown in the editor's collection list |
 | `path` | `string` | — | Item directory, relative to the locale's content root |
 | `slugFrom` | `string` | — | Field whose value seeds a new item's slug |
+| `route` | `string` | derived | Route rendering one item, e.g. `/blog/[slug]` |
 | `orderBy` | `{ field: string; direction: 'asc' \| 'desc' }` | — | Default sort |
 | `fields` | `Record<string, FieldSchema>` | — | The schema |
 
 `slugFrom` must name a field in `fields`; `orderBy.field` must too. Both are
 validated at startup and reported by `copy-ink check`.
+
+`route` is what lets the editor **open** one item from the Content panel.
+Normally you never write it: `copy-ink types` finds the route by seeing which
+page file names the collection. Set it when the scan cannot tell — a route
+built from more than one dynamic segment, say — or to override what it found.
+It must start with `/` and carry exactly one dynamic segment, since it
+addresses a single item.
 
 ## Field types
 

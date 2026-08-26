@@ -20,6 +20,7 @@ const boot: EditorBootConfig = {
       name: 'posts',
       label: 'Blog posts',
       slugFrom: 'title',
+      route: '/blog/[slug]',
       fields: { title: { type: 'text', required: true }, body: { type: 'richtext' } },
     },
   ],
@@ -107,6 +108,22 @@ describe('EditorRoot toolbar', () => {
     const { api } = makeApi()
     render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
     expect(screen.getByLabelText('Locale')).toBeTruthy()
+  })
+
+  it('labels the content button with the page you are on', () => {
+    const { api } = makeApi()
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    expect(screen.getByRole('button', { name: 'Pages and collections' }).textContent).toBe('/about')
+  })
+
+  it('opens pages and collections together, in one panel', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    await user.click(screen.getByRole('button', { name: 'Pages and collections' }))
+    expect(await screen.findByRole('dialog', { name: 'Content' })).toBeTruthy()
   })
 })
 

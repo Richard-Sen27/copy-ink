@@ -18,8 +18,16 @@ export interface ManifestEntry {
   readonly column: number
 }
 
+/** Where one collection's items are rendered, for the editor's "Open" action. */
+export interface CollectionRoute {
+  readonly collection: string
+  /** URL pattern with its one dynamic segment intact, e.g. `/blog/[slug]`. */
+  readonly pattern: string
+}
+
 export interface Manifest {
   readonly version: 1
   readonly generatedFrom: string
   readonly entries: readonly ManifestEntry[]
+  readonly collectionRoutes: readonly CollectionRoute[]
 }

@@ -219,11 +219,66 @@ body[data-copy-ink-editing][data-copy-ink-follow] [data-copy-field]:hover {
   gap: 12px;
 }
 
+.ci-panel-wide { width: min(720px, calc(100vw - 24px)); }
+
 .ci-panel h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+
+.ci-content {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 620px) {
+  .ci-content { grid-template-columns: minmax(0, 1fr); }
+}
+
+.ci-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-height: min(44vh, 340px);
+  overflow: auto;
+}
+
+.ci-pane-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ci-muted);
+}
+
+.ci-link {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ci-text);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ci-link:hover { color: var(--ci-accent); }
+.ci-link:focus-visible { outline: 2px solid var(--ci-accent); outline-offset: 2px; }
+
+.ci-link[aria-current='page'], .ci-link[aria-pressed='true'] {
+  color: var(--ci-accent);
+  font-weight: 600;
 }
 
 .ci-list {

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One Content panel** in place of the separate Collections and Pages panels. Pages are a real
+  tree with the current one marked, collection items sit beside them, and a filter narrows both.
+  The toolbar trigger is the current page's path, so the editor also says where you are.
+- **Collection items can be opened from the editor.** `copy-ink types` derives the route that
+  renders one item — `app/blog/[slug]/page.tsx` gives `/blog/[slug]` — and writes it into the
+  manifest. A collection's new `route` key overrides it where the scan cannot tell.
+
 - **`copy-ink init`.** Scaffolds the config, setup module, middleware, route handler, sign-in
   page and a first content file into an existing App Router project, then wires the root layout,
   `tsconfig.json`, `package.json` and `.gitignore`. Detects `src/app` and JavaScript projects,
@@ -19,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changeset. The mode is remembered for the browser session.
 - **⌘/Ctrl-click follows a link while editing**, without leaving edit mode. The editing outlines
   drop away while the modifier is held, so the behaviour is visible before the click lands.
+
+### Fixed
+
+- **`copy-ink/middleware` no longer breaks an Edge build.** It took `PATH_HEADER` from the server
+  runtime, which pulled the content store — and `process.cwd()` — into a bundle that has neither.
 
 ## [0.1.0] - 2026-08-26
 

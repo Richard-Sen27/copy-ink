@@ -1,8 +1,8 @@
 import type { Issue } from '../core/errors.js'
 import type { ContentFs } from '../core/fs.js'
 import { scanSource } from './scanner.js'
-import { detectAppDir, routeScopeForFile } from './routes.js'
-import type { Manifest, ManifestEntry } from './types.js'
+import { detectAppDir, isDynamicSegment, routePatternForFile, routeScopeForFile } from './routes.js'
+import type { CollectionRoute, Manifest, ManifestEntry } from './types.js'
 
 const SOURCE_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js', '.mts', '.mjs']
 const SKIP_DIRECTORIES = new Set([
@@ -64,6 +64,45 @@ export function listSourceFiles(root: string, fs: ContentFs): string[] {
 }
 
 /**
+ * Works out where each collection's items are rendered.
+ *
+ * A collection is usually named twice: once by a `Copy.List` on an index route
+ * and once by a `Copy.Item` on the item route. Only the second can address a
+ * single item, so the route has to carry exactly one dynamic segment — with
+ * two, nothing here could know what to put in the other.
+ */
+export function collectionRoutes(
+  entries: readonly ManifestEntry[],
+  appDir: string | null,
+): CollectionRoute[] {
+  if (!appDir) return []
+
+  const candidates = new Map<string, string[]>()
+
+  for (const entry of entries) {
+    if (!entry.collection) continue
+
+    const pattern = routePatternForFile(entry.file, { appDir })
+    if (!pattern) continue
+    if (pattern.split('/').filter(isDynamicSegment).length !== 1) continue
+
+    const known = candidates.get(entry.collection) ?? []
+    if (!known.includes(pattern)) known.push(pattern)
+    candidates.set(entry.collection, known)
+  }
+
+  // Shallowest wins, then alphabetical — arbitrary, but stable across runs.
+  return [...candidates]
+    .map(([collection, patterns]) => ({
+      collection,
+      pattern: patterns.sort(
+        (a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b),
+      )[0]!,
+    }))
+    .sort((a, b) => a.collection.localeCompare(b.collection))
+}
+
+/**
  * Scans JSX at build time.
  *
  * Runtime registration alone is insufficient: a field inside a branch that
@@ -98,6 +137,7 @@ export function buildManifest(options: BuildManifestOptions): BuildManifestResul
       version: 1,
       generatedFrom: appDir ?? '.',
       entries,
+      collectionRoutes: collectionRoutes(entries, appDir),
     },
     issues,
     filesScanned: files.length,

@@ -27,6 +27,7 @@ const manifestOf = (entries: Manifest['entries']): Manifest => ({
   version: 1,
   generatedFrom: 'app',
   entries,
+  collectionRoutes: [],
 })
 
 const entry = (over: Partial<Manifest['entries'][number]> = {}): Manifest['entries'][number] => ({

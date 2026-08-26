@@ -12,6 +12,7 @@ const collection: ResolvedCollection = {
   label: 'Blog posts',
   path: '_collections/posts',
   slugFrom: 'title',
+  route: null,
   orderBy: { field: 'date', direction: 'desc' },
   fields: {
     title: { type: 'text', required: true },

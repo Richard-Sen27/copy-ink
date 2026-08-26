@@ -83,16 +83,32 @@ passes through the same way.
 | | |
 | --- | --- |
 | **Edit / View** | Whether clicking a field edits it or uses the site |
-| **Collections** | List, create, delete, reorder, and hide/publish via `_draft` |
-| **Site map** | Every page with content, for navigating without the nav |
+| **Current page** | Opens the Content panel — where you are, and the way elsewhere |
 | **Locale switcher** | Edit another locale of the same page |
 | **Changeset badge** | How many changes are pending |
 | **Publish** | Review and commit |
 
+## The Content panel
+
+Pages and collections in one panel, because finding something and going to it
+should be one gesture rather than two panels and a guess.
+
+- **Left** — every page with content, as a tree, with the one you are on
+  marked. Clicking navigates. Below it, the site's collections.
+- **Right** — the selected collection's items: **Open**, hide/publish via
+  `_draft`, reorder, delete, and **New item**.
+- **Top** — a filter across both. Searching flattens the page tree, since a
+  result list is not a hierarchy.
+
+**Open** is what makes an item reachable. It needs to know the route that
+renders one, which `copy-ink types` derives from your JSX — see [Opening an
+item](./collections.mdx#opening-an-item). Until `types` has run there is no
+Open button, and the panel says why.
+
 Item creation is driven entirely by the collection schema: slugs are generated
 from `slugFrom`, checked for uniqueness, and editable before the first save.
-Editing an item happens on the page, by clicking it — the panel is for managing
-which items exist.
+Editing an item still happens on its page, by clicking the text — the panel
+gets you there and manages which items exist.
 
 ## Publishing
 

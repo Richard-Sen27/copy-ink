@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectAppDir, routeScopeForFile } from '../../src/manifest/routes.js'
+import { detectAppDir, routePatternForFile, routeScopeForFile } from '../../src/manifest/routes.js'
 
 const scope = (file: string) => routeScopeForFile(file, { appDir: 'app' })
 
@@ -37,6 +37,31 @@ describe('routeScopeForFile', () => {
   it('honours a src/app layout', () => {
     expect(routeScopeForFile('src/app/about/page.tsx', { appDir: 'src/app' })).toBe('about')
     expect(routeScopeForFile('src/app/about/page.tsx', { appDir: 'app' })).toBeNull()
+  })
+})
+
+describe('routePatternForFile', () => {
+  const pattern = (file: string) => routePatternForFile(file, { appDir: 'app' })
+
+  it.each([
+    ['app/page.tsx', '/'],
+    ['app/about/page.tsx', '/about'],
+    ['app/blog/[slug]/page.tsx', '/blog/[slug]'],
+    ['app/(marketing)/blog/[slug]/page.tsx', '/blog/[slug]'],
+    ['app/[locale]/blog/[slug]/page.tsx', '/blog/[slug]'],
+    ['app/shop/[...rest]/page.tsx', '/shop/[...rest]'],
+  ])('%s -> %o', (file, expected) => {
+    expect(pattern(file)).toBe(expected)
+  })
+
+  it('keeps the dynamic segment routeScopeForFile refuses', () => {
+    expect(pattern('app/blog/[slug]/page.tsx')).toBe('/blog/[slug]')
+    expect(routeScopeForFile('app/blog/[slug]/page.tsx', { appDir: 'app' })).toBeNull()
+  })
+
+  it('is null for anything that is not a page file', () => {
+    expect(pattern('app/blog/layout.tsx')).toBeNull()
+    expect(pattern('lib/helper.ts')).toBeNull()
   })
 })
 

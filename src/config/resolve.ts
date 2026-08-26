@@ -15,6 +15,8 @@ export interface ResolvedCollection {
   readonly label: string
   readonly path: string
   readonly slugFrom: string
+  /** Explicit item route; null leaves it to the manifest. */
+  readonly route: string | null
   readonly orderBy: OrderBy | null
   readonly fields: Readonly<Record<string, FieldSchema>>
 }
@@ -161,6 +163,23 @@ function validateCollection(name: string, collection: CollectionSchema, out: Iss
     )
   }
 
+  if (collection.route !== undefined) {
+    const segments = collection.route.split('/')
+    const dynamic = segments.filter((segment) => segment.startsWith('[') && segment.endsWith(']'))
+
+    if (!collection.route.startsWith('/')) {
+      out.push(
+        issue('error', 'collection-route', `Collection "${name}" route "${collection.route}" must start with "/".`),
+      )
+    } else if (dynamic.length !== 1) {
+      out.push(
+        issue('error', 'collection-route', `Collection "${name}" route "${collection.route}" needs exactly one dynamic segment.`, {
+          hint: 'It addresses one item, so it looks like "/blog/[slug]".',
+        }),
+      )
+    }
+  }
+
   if (collection.orderBy && !fieldKeys.has(collection.orderBy.field)) {
     out.push(
       issue('error', 'collection-order-by', `Collection "${name}" orderBy field "${collection.orderBy.field}" is not a declared field.`),
@@ -279,6 +298,7 @@ export function resolveConfig(config: CopyInkConfig): {
       label: collection.label ?? prettifyKey(name),
       path: normaliseDir(collection.path),
       slugFrom: collection.slugFrom,
+      route: collection.route ?? null,
       orderBy: collection.orderBy ?? null,
       fields: { ...collection.fields },
     }

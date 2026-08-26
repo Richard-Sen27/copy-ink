@@ -6,6 +6,8 @@ export interface EditorCollection {
   readonly name: string
   readonly label: string
   readonly slugFrom: string
+  /** Route rendering one item, e.g. `/blog/[slug]`; null when it is unknown. */
+  readonly route: string | null
   readonly fields: Readonly<Record<string, FieldSchema>>
 }
 

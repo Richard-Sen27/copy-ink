@@ -1,7 +1,7 @@
 import type { EditorMode } from './mode.js'
 import type { CopyInkUser } from '../server/session.js'
 
-export type PanelId = 'changes' | 'collections' | 'sitemap' | null
+export type PanelId = 'changes' | 'content' | null
 
 /** Decorative glyph — the button's text carries the accessible name. */
 function Icon(props: { path: string }): React.ReactNode {
@@ -22,8 +22,8 @@ function Icon(props: { path: string }): React.ReactNode {
   )
 }
 
-const COLLECTIONS_ICON = 'M4 5.5h16v4.5H4z M4 14h16v4.5H4z'
 const PAGES_ICON = 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6'
+const CHEVRON_ICON = 'M6 9l6 6 6-6'
 const EDIT_ICON = 'M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z M14 7l3 3'
 const VIEW_ICON = 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
 
@@ -32,6 +32,8 @@ export interface ToolbarProps {
   changeCount: number
   activePanel: PanelId
   mode: EditorMode
+  /** Scope of the page being edited; doubles as the Content button's label. */
+  scope: string
   locales: readonly string[]
   locale: string
   publishing: boolean
@@ -73,24 +75,19 @@ export function Toolbar(props: ToolbarProps): React.ReactNode {
 
       <span className="ci-sep" />
 
+      {/* The current page doubles as the button: where you are, and the way
+          to everywhere else. */}
       <button
         type="button"
         className="ci-btn"
-        aria-pressed={props.activePanel === 'collections'}
-        onClick={() => props.onTogglePanel('collections')}
-      >
-        <Icon path={COLLECTIONS_ICON} />
-        Collections
-      </button>
-
-      <button
-        type="button"
-        className="ci-btn"
-        aria-pressed={props.activePanel === 'sitemap'}
-        onClick={() => props.onTogglePanel('sitemap')}
+        aria-pressed={props.activePanel === 'content'}
+        aria-label="Pages and collections"
+        title="Pages and collections"
+        onClick={() => props.onTogglePanel('content')}
       >
         <Icon path={PAGES_ICON} />
-        Pages
+        {props.scope === '' ? '/' : `/${props.scope}`}
+        <Icon path={CHEVRON_ICON} />
       </button>
 
       {props.locales.length > 1 ? (

@@ -1,19 +1,17 @@
 import CopyInkEditorLoader from '../components/editor-loader.js'
 import { mirrorDir } from '../core/paths.js'
 import type { EditorBootConfig } from '../editor/types.js'
+import { readCollectionRoutes } from './collection-routes.js'
 import { resolveRouteContext } from './route-context.js'
 import { getRuntime } from './runtime.js'
 import { getServices } from './services.js'
 
 /**
- * Render once in the root layout, inside `<body>`.
- *
- * For a visitor this renders nothing at all — no element, no script, no
- * client component reference — so the editor never enters their bundle. Once a
- * session exists it renders a tiny loader that pulls the editor in as its own
- * lazily-imported chunk.
+ * Everything the editor bundle needs to boot, or null when there is no session
+ * to boot it for. Separate from the component so the assembly — which reaches
+ * for the manifest, the backend and the route — is testable on its own.
  */
-export async function CopyInkScripts(): Promise<React.ReactNode> {
+export async function editorBootConfig(): Promise<EditorBootConfig | null> {
   const runtime = getRuntime()
   const session = await runtime.editorSession()
   if (!session) return null
@@ -29,7 +27,9 @@ export async function CopyInkScripts(): Promise<React.ReactNode> {
     // surface the real problem with a message the client can act on.
   }
 
-  const boot: EditorBootConfig = {
+  const routes = readCollectionRoutes(store.root, runtime.fs, config)
+
+  return {
     apiPath: config.apiPath,
     adminPath: config.adminPath,
     locales: config.locales,
@@ -41,6 +41,7 @@ export async function CopyInkScripts(): Promise<React.ReactNode> {
       name: collection.name,
       label: collection.label,
       slugFrom: collection.slugFrom,
+      route: routes[collection.name] ?? null,
       fields: collection.fields,
     })),
     mirrorBases: Object.fromEntries(
@@ -57,6 +58,19 @@ export async function CopyInkScripts(): Promise<React.ReactNode> {
     maxUploadBytes: config.images.maxUploadBytes,
     baseSha,
   }
+}
+
+/**
+ * Render once in the root layout, inside `<body>`.
+ *
+ * For a visitor this renders nothing at all — no element, no script, no
+ * client component reference — so the editor never enters their bundle. Once a
+ * session exists it renders a tiny loader that pulls the editor in as its own
+ * lazily-imported chunk.
+ */
+export async function CopyInkScripts(): Promise<React.ReactNode> {
+  const boot = await editorBootConfig()
+  if (!boot) return null
 
   return <CopyInkEditorLoader boot={boot} />
 }

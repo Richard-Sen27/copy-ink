@@ -21,13 +21,10 @@ export interface RouteScopeOptions {
 }
 
 /**
- * Infers the content scope a page file maps to.
- *
- * Returns null when the scope cannot be known statically — a layout (which
- * renders under many routes) or a route with a dynamic segment. Those need an
- * explicit `scope`, and `copy-ink check` says so.
+ * URL segments of a page file, with dynamic ones intact. Groups, slots and the
+ * locale segment never reach the URL copy-ink builds, so they are dropped.
  */
-export function routeScopeForFile(file: string, options: RouteScopeOptions): string | null {
+function urlSegments(file: string, options: RouteScopeOptions): string[] | null {
   const prefix = `${options.appDir.replace(/^\.\//, '').replace(/\/+$/, '')}/`
   if (!file.startsWith(prefix)) return null
 
@@ -35,14 +32,37 @@ export function routeScopeForFile(file: string, options: RouteScopeOptions): str
   const filename = parts.pop()
   if (!filename || !PAGE_FILES.has(filename)) return null
 
-  const segments: string[] = []
+  return parts.filter(
+    (segment) => !isGroup(segment) && !isSlot(segment) && !LOCALE_PARAMS.has(segment),
+  )
+}
 
-  for (const segment of parts) {
-    if (isGroup(segment) || isSlot(segment)) continue
-    if (LOCALE_PARAMS.has(segment)) continue
-    if (isDynamic(segment)) return null
-    segments.push(segment)
-  }
+export function isDynamicSegment(segment: string): boolean {
+  return isDynamic(segment)
+}
+
+/**
+ * The route a page file serves, dynamic segments and all — `/blog/[slug]`.
+ *
+ * `routeScopeForFile` answers "which content file is this?" and so refuses a
+ * dynamic route; this answers "what is this page's URL?", which is what the
+ * editor needs to send a client to one collection item.
+ */
+export function routePatternForFile(file: string, options: RouteScopeOptions): string | null {
+  const segments = urlSegments(file, options)
+  return segments === null ? null : `/${segments.join('/')}`
+}
+
+/**
+ * Infers the content scope a page file maps to.
+ *
+ * Returns null when the scope cannot be known statically — a layout (which
+ * renders under many routes) or a route with a dynamic segment. Those need an
+ * explicit `scope`, and `copy-ink check` says so.
+ */
+export function routeScopeForFile(file: string, options: RouteScopeOptions): string | null {
+  const segments = urlSegments(file, options)
+  if (segments === null || segments.some(isDynamic)) return null
 
   return segments.join('/')
 }
