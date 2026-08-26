@@ -37,6 +37,9 @@ library may be present more than once in a dependency tree.
 | `UNKNOWN_COLLECTION` | A collection name not declared in the config |
 | `UNKNOWN_ITEM` | An item that does not exist and `missingField` is `'error'` |
 | `DUPLICATE_SLUG` | Item creation would overwrite an existing slug |
+| `INVALID_SLUG` | A published slug that is not `a-lowercase-slug` |
+| `INVALID_CHANGE` | A publish request carried a change kind copy-ink does not know |
+| `UNSAFE_PATH` | A write that would land outside the repository |
 | `FIELD_LOCKED` | An edit targeted a field locked by `_locked` or `editable: false` |
 | `NOT_AUTHENTICATED` | No session, or a sign-in that could not be verified |
 | `NOT_AUTHORISED` | A valid session whose user is not on the allowlist |

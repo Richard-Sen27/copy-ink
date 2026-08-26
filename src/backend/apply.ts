@@ -13,6 +13,7 @@ import {
 } from '../core/yaml.js'
 import type { Change, ImageChange } from '../editor/types.js'
 import type { FileChange } from './types.js'
+import { assertPublishable, assertSafeWritePath } from './validate.js'
 
 export interface ApplyContext {
   readonly store: ContentStore
@@ -56,6 +57,11 @@ export function buildFileChanges(
   ctx: ApplyContext,
 ): { files: FileChange[]; summary: string } {
   const { store } = ctx
+
+  // Nothing here is trusted: the whole changeset is checked before a single
+  // path is built from it, so a bad change cannot half-apply.
+  assertPublishable(changes, ctx)
+
   const documents = new Map<string, PendingDocument>()
   const binaries: FileChange[] = []
   const deletions: FileChange[] = []
@@ -174,6 +180,8 @@ export function buildFileChanges(
     ...binaries,
     ...deletions,
   ]
+
+  for (const file of files) assertSafeWritePath(file.path)
 
   return { files, summary: summarise([...touched]) }
 }

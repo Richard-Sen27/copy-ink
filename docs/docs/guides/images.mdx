@@ -103,8 +103,13 @@ import the file.
 
 The editor uploads into the mirror directory for the field's scope and locale,
 and the file lands in the same commit as the text changes. Uploads over
-`images.maxUploadBytes` (8 MB by default) are rejected client-side with a
-message, not silently truncated.
+`images.maxUploadBytes` (8 MB by default) are rejected with a message, not
+silently truncated.
+
+The editor checks the size and the host before uploading, so the client gets a
+useful message — and the route handler checks both again before committing,
+along with the destination path. The browser's copy of a rule is a courtesy;
+the server's copy is the rule.
 
 Every uploaded byte is a byte in your git history — repositories do not forget.
 For a site with heavy image churn, point the client at a CDN host instead and

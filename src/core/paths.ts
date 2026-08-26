@@ -49,6 +49,24 @@ export function normaliseScope(scope: string | undefined | null): string {
   return segments.join('/')
 }
 
+/**
+ * Guards a repository-relative path that was built partly from client input.
+ *
+ * A publish request is assembled in the browser, and a signed-in client is
+ * trusted with content — not with the repository. Anything that escapes the
+ * tree, or that a filesystem might read as absolute, is refused here rather
+ * than left to whichever backend happens to receive it.
+ */
+export function isSafeRepoPath(path: string): boolean {
+  if (path === '' || path.startsWith('/')) return false
+
+  // A backslash is a separator on Windows, and a NUL truncates the path in
+  // any syscall that takes a C string.
+  if (path.includes('\\') || path.includes('\u0000')) return false
+
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
 /** Any file at the content root that marks the project as being in root mode. */
 function hasRootLevelContent(fs: ContentFs, contentRoot: string): boolean {
   for (const entry of fs.readdir(contentRoot)) {

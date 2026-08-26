@@ -175,6 +175,33 @@ describe('publishing', () => {
       }),
     )
 
+  it('refuses a change that would write outside the content tree', async () => {
+    const attempts = [
+      { kind: 'field', scope: 'about', locale: '../../..', field: 'x', before: null, after: 'p' },
+      {
+        kind: 'image',
+        scope: 'about',
+        locale: 'en',
+        field: 'aboutImg',
+        before: null,
+        path: '../../../.github/workflows/evil.yml',
+        filename: 'e.png',
+        width: 1,
+        height: 1,
+        alt: '',
+        data: 'ZXZpbA==',
+      },
+      { kind: 'item-create', collection: 'posts', locale: 'en', slug: '../../next.config', values: {} },
+    ]
+
+    for (const change of attempts) {
+      const response = await publish({ baseSha: 'head-sha', changes: [change] }, signedIn())
+
+      expect(response.status).toBe(400)
+      expect(backend.commit).not.toHaveBeenCalled()
+    }
+  })
+
   it('commits the changeset and returns the commit', async () => {
     const response = await publish(
       {

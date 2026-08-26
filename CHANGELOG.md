@@ -27,6 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **⌘/Ctrl-click follows a link while editing**, without leaving edit mode. The editing outlines
   drop away while the modifier is held, so the behaviour is visible before the click lands.
 
+### Security
+
+- **A publish request can no longer write outside the content tree.** `locale`,
+  a collection `slug` and an upload's destination path all arrive from the browser and were
+  joined straight into filesystem paths, so a signed-in editor could reach any file in the
+  repository — `.github/workflows/` included. The whole changeset is now validated before a path
+  is built from it, every resulting path is re-checked, and both backends refuse an unsafe path
+  on their own.
+- **Remote image hosts and the upload size limit are enforced on the server.** Both checks
+  existed only in the editor, so neither bound anything.
+
 ### Fixed
 
 - **`copy-ink/middleware` no longer breaks an Edge build.** It took `PATH_HEADER` from the server

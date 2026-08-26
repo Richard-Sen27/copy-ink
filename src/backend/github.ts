@@ -1,6 +1,7 @@
 import { CopyInkError } from '../core/errors.js'
 import type { TokenSource } from './github-token.js'
 import type { CommitAuthor, CommitResult, ContentBackend, FileChange } from './types.js'
+import { assertSafeWritePath } from './validate.js'
 
 const GITHUB_API = 'https://api.github.com'
 const FILE_MODE = '100644'
@@ -107,6 +108,10 @@ export class GitHubBackend implements ContentBackend {
     if (changes.length === 0) {
       return { ok: false, code: 'BACKEND_ERROR', error: 'Nothing to commit.' }
     }
+
+    // Ahead of the try, and ahead of any request: the tree API would take
+    // whatever path it is given, and a refused write should cost no round trip.
+    for (const change of changes) assertSafeWritePath(change.path)
 
     try {
       const head = await this.headSha()

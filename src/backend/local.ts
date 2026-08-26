@@ -1,5 +1,6 @@
 import type { ContentFs } from '../core/fs.js'
 import type { CommitAuthor, CommitResult, ContentBackend, FileChange } from './types.js'
+import { assertSafeWritePath } from './validate.js'
 
 export interface LocalBackendOptions {
   readonly root: string
@@ -68,6 +69,9 @@ export class LocalBackend implements ContentBackend {
     _author?: CommitAuthor,
   ): Promise<CommitResult> {
     for (const change of changes) {
+      // This writes to a developer's working tree, so it refuses a path that
+      // escapes it even if something upstream let one through.
+      assertSafeWritePath(change.path)
       const target = join(this.root, change.path)
 
       if (change.delete) {
