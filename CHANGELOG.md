@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Edit and view modes in the editor toolbar.** View mode hands the page back to the site —
+  links, menus and forms behave as a visitor's — while keeping the toolbar and the pending
+  changeset. The mode is remembered for the browser session.
+- **⌘/Ctrl-click follows a link while editing**, without leaving edit mode. The editing outlines
+  drop away while the modifier is held, so the behaviour is visible before the click lands.
+
 ## [0.1.0] - 2026-08-26
 
 First public release.

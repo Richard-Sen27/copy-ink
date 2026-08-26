@@ -80,6 +80,7 @@ function addAnchor(over: Record<string, string> = {}, text = 'About us'): HTMLEl
 
 beforeEach(() => {
   document.body.innerHTML = ''
+  window.sessionStorage.clear()
 })
 
 afterEach(() => {
@@ -106,6 +107,144 @@ describe('EditorRoot toolbar', () => {
     const { api } = makeApi()
     render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
     expect(screen.getByLabelText('Locale')).toBeTruthy()
+  })
+})
+
+describe('EditorRoot modes', () => {
+  it('starts in edit mode', () => {
+    const { api } = makeApi()
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('leaves the page alone in view mode', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    const anchor = addAnchor()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+    await user.click(screen.getByRole('button', { name: 'View' }))
+
+    expect(document.body.getAttribute('data-copy-ink-editing')).toBeNull()
+
+    await user.click(anchor)
+    expect(screen.queryByLabelText('heroTitle')).toBeNull()
+  })
+
+  it('lets a click reach a link in view mode', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+
+    const link = document.createElement('a')
+    link.href = '#next'
+    document.body.appendChild(link)
+    link.appendChild(addAnchor())
+
+    let prevented: boolean | null = null
+    document.addEventListener('click', (event) => {
+      prevented = event.defaultPrevented
+    })
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+    await user.click(screen.getByRole('button', { name: 'View' }))
+    await user.click(link.firstElementChild!)
+
+    expect(prevented).toBe(false)
+  })
+
+  it('goes back to editing on demand', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+    await user.click(screen.getByRole('button', { name: 'View' }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+    expect(document.body.getAttribute('data-copy-ink-editing')).toBe('true')
+
+    await user.click(addAnchor())
+    expect(await screen.findByLabelText('heroTitle')).toBeTruthy()
+  })
+
+  it('remembers the mode across a navigation', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+    await user.click(screen.getByRole('button', { name: 'View' }))
+
+    cleanup()
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    expect(screen.getByRole('button', { name: 'View' }).getAttribute('aria-pressed')).toBe('true')
+    expect(document.body.getAttribute('data-copy-ink-editing')).toBeNull()
+  })
+})
+
+describe('EditorRoot link following', () => {
+  function linkedAnchor(): HTMLElement {
+    const link = document.createElement('a')
+    link.href = '#next'
+    document.body.appendChild(link)
+    link.appendChild(addAnchor())
+    return link.firstElementChild as HTMLElement
+  }
+
+  /**
+   * The editor swallows a click it claims, stopping propagation in the capture
+   * phase — so a bubble-phase listener firing at all is the proof that the
+   * click reached the page, and `defaultPrevented` proves the link still works.
+   */
+  function watchClick(): () => { reached: boolean; prevented: boolean } {
+    let seen: MouseEvent | null = null
+    document.addEventListener('click', (event) => {
+      seen = event as MouseEvent
+    })
+
+    return () => ({ reached: seen !== null, prevented: seen?.defaultPrevented ?? false })
+  }
+
+  it('hands a ⌘-click to the page instead of opening the field', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    const anchor = linkedAnchor()
+    const clicks = watchClick()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    await user.keyboard('{Meta>}')
+    await user.click(anchor)
+    await user.keyboard('{/Meta}')
+
+    expect(clicks()).toEqual({ reached: true, prevented: false })
+    expect(screen.queryByLabelText('heroTitle')).toBeNull()
+  })
+
+  it('still claims an ordinary click on the same link', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    const anchor = linkedAnchor()
+    const clicks = watchClick()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+    await user.click(anchor)
+
+    expect(await screen.findByLabelText('heroTitle')).toBeTruthy()
+    expect(clicks().reached).toBe(false)
+  })
+
+  it('marks the page while the modifier is held, and unmarks it after', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+
+    render(<EditorRoot boot={boot} changeset={new Changeset()} api={api} />)
+
+    await user.keyboard('{Meta>}')
+    expect(document.body.getAttribute('data-copy-ink-follow')).toBe('true')
+
+    await user.keyboard('{/Meta}')
+    expect(document.body.getAttribute('data-copy-ink-follow')).toBeNull()
   })
 })
 

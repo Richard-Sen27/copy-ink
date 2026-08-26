@@ -35,7 +35,7 @@ describe('injectStyles', () => {
 
   it('scopes every rule to editor chrome or a copy-ink anchor', () => {
     injectStyles()
-    const css = document.getElementById(STYLE_ELEMENT_ID)!.textContent!
+    const css = document.getElementById(STYLE_ELEMENT_ID)!.textContent!.replace(/\/\*[\s\S]*?\*\//g, '')
 
     for (const rule of css.split('}')) {
       const selector = rule.split('{')[0]?.trim()

@@ -3,6 +3,7 @@ export { Changeset } from './changeset.js'
 export { EditorApi, ApiError } from './api.js'
 export { scanAnchors, readAnchor, anchorId, ANCHOR_SELECTOR, type Anchor } from './anchors.js'
 export { EditorRoot } from './EditorRoot.js'
+export { isFollowModifier, isPassThroughClick, readMode, storeMode, type EditorMode } from './mode.js'
 export type {
   Change,
   ChangeKind,

@@ -1,6 +1,7 @@
 import type { Anchor } from './anchors.js'
 
 export const EDITING_ATTRIBUTE = 'data-copy-ink-editing'
+export const FOLLOW_ATTRIBUTE = 'data-copy-ink-follow'
 export const DIRTY_ATTRIBUTE = 'data-ci-dirty'
 export const ACTIVE_ATTRIBUTE = 'data-ci-active'
 
@@ -50,4 +51,14 @@ export function enableEditingChrome(doc: Document = document): void {
 
 export function disableEditingChrome(doc: Document = document): void {
   doc.body.removeAttribute(EDITING_ATTRIBUTE)
+  doc.body.removeAttribute(FOLLOW_ATTRIBUTE)
+}
+
+/**
+ * Marks the page as "the next click belongs to the site", which drops the
+ * hover outline and the pointer cursor while the modifier is held.
+ */
+export function setFollowMode(active: boolean, doc: Document = document): void {
+  if (active) doc.body.setAttribute(FOLLOW_ATTRIBUTE, 'true')
+  else doc.body.removeAttribute(FOLLOW_ATTRIBUTE)
 }

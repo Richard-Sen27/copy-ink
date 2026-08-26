@@ -43,10 +43,46 @@ visible but not editable.
 
 True in-place editing is a v2 upgrade, not a v1 omission.
 
+## Edit mode and view mode
+
+Editing intercepts clicks. That is the point — but it also means a link whose
+own text is a `<Copy>` field cannot be followed, which is most site navigation:
+
+```tsx
+<Link href="/about"><Copy field="nav.about" scope="_global" /></Link>
+```
+
+So the toolbar carries a mode switch.
+
+| | |
+| --- | --- |
+| **Edit** | Clicking text opens its popover. The default. |
+| **View** | The page is handed back to the site: links, menus, dropdowns and forms all behave as a visitor's. |
+
+View mode is not a sign-out. The toolbar stays, the changeset survives, and
+pending edits are still applied to the page — so it doubles as a preview of the
+site as it will read once published, without the outlines.
+
+The mode is remembered for the browser session, so switching to View and
+clicking through three pages does not drop you back into Edit at each one.
+
+### Following one link without switching
+
+Hold **⌘** (**Ctrl** on Windows and Linux) and click. The click goes straight to
+the page, so the browser opens the link in a new tab — which is the safer
+default here, since the tab you are editing in keeps its pending changes.
+
+While the modifier is held, the editing outlines drop away, so it is visible
+before the click lands that the page will get it.
+
+Any click the browser already treats specially — Shift, Alt, middle-click —
+passes through the same way.
+
 ## The floating toolbar
 
 | | |
 | --- | --- |
+| **Edit / View** | Whether clicking a field edits it or uses the site |
 | **Collections** | List, create, delete, reorder, and hide/publish via `_draft` |
 | **Site map** | Every page with content, for navigating without the nav |
 | **Locale switcher** | Edit another locale of the same page |
@@ -94,6 +130,7 @@ and the editor warns before one.
 | Can | Cannot |
 | --- | --- |
 | Edit any unlocked field on any page | Create pages |
+| Use the site normally in view mode | Sign in without being on the allowlist |
 | Create, reorder, hide and delete collection items | Change a slug after the first save |
 | Upload images and paste allowed remote URLs | Add an image host |
 | Switch locale and edit translations | Edit locked fields |

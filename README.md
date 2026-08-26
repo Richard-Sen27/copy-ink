@@ -484,8 +484,14 @@ most of the perceived magic for a fraction of the bugs. True in-place editing is
 A field referenced in JSX but absent from the YAML renders as nothing in production and shows a
 **labelled placeholder** in editor mode, so the client has something to click.
 
-**The floating toolbar** covers collections (list, create, delete, reorder, and hide/publish via
-`_draft`), a site map, the locale switcher, a changeset badge, and Publish. Item creation is
+**Edit and View.** Editing intercepts clicks, which means a link whose own text is a field cannot
+be followed. So the toolbar carries a mode switch: **View** hands the page back to the site — links,
+menus, forms all behave as a visitor's — with pending edits still applied and the toolbar still
+there. For a single link there is a shortcut: hold ⌘ (Ctrl elsewhere) and click. The mode is
+remembered for the session, so browsing does not reset at every navigation.
+
+**The floating toolbar** covers the mode switch, collections (list, create, delete, reorder, and
+hide/publish via `_draft`), a site map, the locale switcher, a changeset badge, and Publish. Item creation is
 driven entirely by the collection schema; slugs are generated from `slugFrom`, checked for
 uniqueness, and editable before the first save. Editing an item happens on the page, by clicking
 it — the panel is for managing which items exist.

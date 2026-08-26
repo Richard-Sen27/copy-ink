@@ -16,9 +16,11 @@ import {
   enableEditingChrome,
   markDirty,
   setActive,
+  setFollowMode,
 } from './dom.js'
 import { FieldPopover, type ImageEdit } from './FieldPopover.js'
 import type { ItemFormValues } from './ItemForm.js'
+import { isFollowModifier, isPassThroughClick, readMode, storeMode, type EditorMode } from './mode.js'
 import { SiteMapPanel } from './SiteMapPanel.js'
 import { Toolbar, type PanelId } from './Toolbar.js'
 import { useChanges } from './useChangeset.js'
@@ -44,6 +46,7 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
   const changes = useChanges(changeset)
 
   const [panel, setPanel] = useState<PanelId>(null)
+  const [mode, setMode] = useState<EditorMode>(readMode)
   const [open, setOpen] = useState<OpenField | null>(null)
   const [richOverrides, setRichOverrides] = useState<
     Map<string, { element: HTMLElement; source: string }>
@@ -55,9 +58,39 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
   const contentCache = useRef(new Map<string, Record<string, unknown>>())
 
   useEffect(() => {
-    enableEditingChrome()
+    if (mode === 'edit') enableEditingChrome()
+    else disableEditingChrome()
+
     return () => disableEditingChrome()
+  }, [mode])
+
+  const changeMode = useCallback((next: EditorMode): void => {
+    setMode(next)
+    storeMode(next)
+    setOpen(null)
+    setActive(null)
   }, [])
+
+  // Holding the modifier says the next click is for the page. Showing that
+  // before the click lands is the difference between a shortcut a client can
+  // find and one only its author knows about.
+  useEffect(() => {
+    if (mode !== 'edit') return
+
+    const sync = (event: KeyboardEvent): void => setFollowMode(isFollowModifier(event))
+    const clear = (): void => setFollowMode(false)
+
+    window.addEventListener('keydown', sync)
+    window.addEventListener('keyup', sync)
+    window.addEventListener('blur', clear)
+
+    return () => {
+      window.removeEventListener('keydown', sync)
+      window.removeEventListener('keyup', sync)
+      window.removeEventListener('blur', clear)
+      clear()
+    }
+  }, [mode])
 
   // A full reload loses optimistic state, so warn before one happens.
   useEffect(() => {
@@ -122,7 +155,10 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
 
   // Anchors are plain server-rendered elements, so a delegated listener covers
   // everything on the page — including anything a client navigation adds.
+  // View mode registers nothing at all, so the page behaves as a visitor's.
   useEffect(() => {
+    if (mode !== 'edit') return
+
     const onClick = (event: MouseEvent): void => {
       const target = event.target
       if (!(target instanceof Element)) return
@@ -132,6 +168,10 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
       // This listener runs in the capture phase, so stopPropagation on the
       // popover itself would be too late.
       if (target.closest('.ci-root')) return
+
+      // A ⌘/Ctrl-click belongs to the page, not the editor — it is how a client
+      // follows a link whose own text is an editable field.
+      if (isPassThroughClick(event)) return
 
       const element = target.closest('[data-copy-field]')
       if (!element) {
@@ -150,7 +190,7 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
 
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
-  }, [openAnchor])
+  }, [openAnchor, mode])
 
   const originalFor = useCallback(
     (anchor: Anchor): string | null => {
@@ -375,10 +415,12 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
         user={boot.user}
         changeCount={changes.length}
         activePanel={panel}
+        mode={mode}
         locales={boot.locales}
         locale={boot.locale}
         publishing={publishing}
         onTogglePanel={(next) => setPanel((current) => (current === next ? null : next))}
+        onModeChange={changeMode}
         onLocaleChange={(locale) => {
           const path = boot.scope === '' ? '' : `/${boot.scope}`
           window.location.href =

@@ -74,6 +74,16 @@ body[data-copy-ink-editing] [data-copy-field][data-ci-dirty] {
   background-color: color-mix(in srgb, var(--ci-added) 10%, transparent);
 }
 
+/* Modifier held: the next click goes to the page, so stop advertising edits. */
+body[data-copy-ink-editing][data-copy-ink-follow] [data-copy-field] {
+  cursor: auto;
+}
+
+body[data-copy-ink-editing][data-copy-ink-follow] [data-copy-field]:hover {
+  outline-color: transparent;
+  background-color: transparent;
+}
+
 .ci-root {
   position: fixed;
   inset: 0;
@@ -176,6 +186,23 @@ body[data-copy-ink-editing] [data-copy-field][data-ci-dirty] {
   align-self: center;
   background: var(--ci-border);
   margin: 0 4px;
+}
+
+.ci-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ci-elevated);
+}
+
+.ci-modes .ci-btn { padding: 4px 10px; }
+
+.ci-modes .ci-btn[aria-pressed='true'] {
+  background: var(--ci-surface);
+  color: var(--ci-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .ci-panel {
