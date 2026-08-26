@@ -79,7 +79,7 @@ async function requireSession(
   runtime: CopyInkRuntime,
 ): Promise<EditorSession> {
   const id = readCookie(request, SESSION_COOKIE)
-  const session = id ? runtime.sessions.get(id) : null
+  const session = id ? await runtime.sessions.get(id) : null
 
   if (!session) {
     throw new CopyInkError('NOT_AUTHENTICATED', 'Sign in to continue.')
@@ -212,7 +212,7 @@ async function callback(request: Request, runtime: CopyInkRuntime, url: URL): Pr
     )
   }
 
-  const session = runtime.sessions.create(user, token)
+  const session = await runtime.sessions.create(user, token)
   await setDraftMode(true)
 
   const returnTo = safeReturnPath(readCookie(request, RETURN_COOKIE))
@@ -226,7 +226,7 @@ async function callback(request: Request, runtime: CopyInkRuntime, url: URL): Pr
 
 async function signOut(request: Request, runtime: CopyInkRuntime): Promise<Response> {
   const id = readCookie(request, SESSION_COOKIE)
-  if (id) runtime.sessions.destroy(id)
+  if (id) await runtime.sessions.destroy(id)
   await setDraftMode(false)
 
   return json({ ok: true }, 200, [{ name: SESSION_COOKIE, value: '', maxAge: 0 }])
@@ -234,7 +234,7 @@ async function signOut(request: Request, runtime: CopyInkRuntime): Promise<Respo
 
 async function sessionInfo(request: Request, runtime: CopyInkRuntime): Promise<Response> {
   const id = readCookie(request, SESSION_COOKIE)
-  const session = id ? runtime.sessions.get(id) : null
+  const session = id ? await runtime.sessions.get(id) : null
   return json({ session: session ? toPublicSession(session) : null })
 }
 

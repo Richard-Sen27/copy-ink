@@ -224,7 +224,7 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
   lines.push('')
   lines.push('Next steps:')
   lines.push('  npx copy-ink types    generate the manifest and field types')
-  if (repo) lines.push('  Set the GitHub credentials — copy-ink doctor lists them')
+  if (repo) lines.push('  Set the GitHub credentials and COPY_INK_SESSION_SECRET — copy-ink doctor lists them')
   lines.push('  npm run dev           then open /admin and sign in')
   lines.push('  npx copy-ink doctor   before you deploy')
 

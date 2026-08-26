@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changeset. The mode is remembered for the browser session.
 - **⌘/Ctrl-click follows a link while editing**, without leaving edit mode. The editing outlines
   drop away while the modifier is held, so the behaviour is visible before the click lands.
+- **`SignedSessionStore`, used automatically when `COPY_INK_SESSION_SECRET` is set.** Sign-in
+  becomes a signed cookie any instance can verify, so serverless and multi-instance hosting no
+  longer sign a client out mid-edit. This is safe because the forge access token is never read
+  after sign-in — commits are made with the App installation's own credentials — so a session
+  only has to carry identity. `copy-ink doctor` warns when the secret is missing.
+
+### Changed
+
+- **`SessionStore` is asynchronous.** `create`, `get`, `destroy` and `size` all return promises.
+  The documented escape hatch for multi-instance hosting is "supply your own store", and a
+  synchronous interface made every store worth supplying impossible to write.
 
 ### Security
 

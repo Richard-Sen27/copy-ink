@@ -5,6 +5,7 @@ import { createCopyInkHandler, safeReturnPath } from '../../src/server/handler.j
 import { resetRuntime, type CopyInkRuntime } from '../../src/server/runtime.js'
 import { resetServices, setServices } from '../../src/server/services.js'
 import { SESSION_COOKIE } from '../../src/server/session.js'
+import { SignedSessionStore } from '../../src/server/signed-sessions.js'
 import { createTestRuntime, testUser } from '../helpers/runtime.js'
 
 const ORIGIN = 'https://site.test'
@@ -13,6 +14,7 @@ let runtime: CopyInkRuntime
 let handler: ReturnType<typeof createCopyInkHandler>
 let backend: ContentBackend & { commit: ReturnType<typeof vi.fn> }
 let auth: AuthProvider
+let sessionId: string
 
 function makeBackend() {
   return {
@@ -33,7 +35,7 @@ function request(
   return new Request(`${ORIGIN}/api/copy-ink${path}`, { ...init, headers })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   runtime = createTestRuntime({ path: '/' })
   backend = makeBackend()
   auth = {
@@ -44,6 +46,10 @@ beforeEach(() => {
   }
   setServices({ backend, auth })
   handler = createCopyInkHandler()
+
+  // Created up front so the many `sessionId: signedIn()` call sites stay
+  // expressions rather than each becoming an await.
+  sessionId = (await runtime.sessions.create(testUser, 'tok')).id
 })
 
 afterEach(() => {
@@ -52,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const signedIn = (): string => runtime.sessions.create(testUser, 'tok').id
+const signedIn = (): string => sessionId
 
 describe('safeReturnPath', () => {
   it.each([
@@ -99,7 +105,7 @@ describe('authorisation', () => {
   )
 
   it('403s a signed-in user who is not on the allowlist', async () => {
-    const id = runtime.sessions.create({ ...testUser, login: 'mallory', email: 'm@evil.test' }, 'tok').id
+    const id = (await runtime.sessions.create({ ...testUser, login: 'mallory', email: 'm@evil.test' }, 'tok')).id
     const response = await handler.GET(request('/content?scope=&locale=en', { sessionId: id }))
 
     expect(response.status).toBe(403)
@@ -322,7 +328,11 @@ describe('sign-in flow', () => {
     const cookies = response.headers.getSetCookie().join('; ')
     expect(cookies).toContain(`${SESSION_COOKIE}=`)
     expect(cookies).toContain('HttpOnly')
-    expect(runtime.sessions.size()).toBe(1)
+
+    // The cookie has to name a session that actually resolves, which counting
+    // the store would not prove.
+    const issued = decodeURIComponent([...cookies.matchAll(/copy-ink-session=([^;]+)/g)][0]![1]!)
+    expect(await runtime.sessions.get(issued)).toMatchObject({ user: testUser })
   })
 
   it('refuses a user who is not on the allowlist', async () => {
@@ -336,7 +346,7 @@ describe('sign-in flow', () => {
     )
 
     expect(response.status).toBe(403)
-    expect(runtime.sessions.size()).toBe(0)
+    expect(response.headers.getSetCookie().join('; ')).not.toContain(`${SESSION_COOKIE}=`)
   })
 
   it('destroys the session and clears the cookie on sign-out', async () => {
@@ -344,8 +354,54 @@ describe('sign-in flow', () => {
     const response = await handler.POST(request('/auth/signout', { method: 'POST', sessionId: id }))
 
     expect(await response.json()).toEqual({ ok: true })
-    expect(runtime.sessions.get(id)).toBeNull()
+    expect(await runtime.sessions.get(id)).toBeNull()
     expect(response.headers.getSetCookie().join('; ')).toContain('Max-Age=0')
+  })
+})
+
+describe('signed-cookie sessions', () => {
+  const SECRET = 'x'.repeat(32)
+
+  /** Stands in for a second serverless instance: same secret, no shared memory. */
+  function instance() {
+    const store = new SignedSessionStore({ secret: SECRET })
+    const created = createTestRuntime({ path: '/', sessions: store })
+    setServices({ backend, auth })
+    return { runtime: created, handler: createCopyInkHandler() }
+  }
+
+  it('carries a sign-in from one instance to the next', async () => {
+    const first = instance()
+
+    const callback = await first.handler.GET(
+      request('/auth/callback?code=abc&state=s', {
+        headers: { cookie: 'copy-ink-oauth-state=s; copy-ink-return-to=/about' },
+      }),
+    )
+
+    const cookie = callback.headers.getSetCookie().join('; ')
+    const id = decodeURIComponent([...cookie.matchAll(/copy-ink-session=([^;]+)/g)][0]![1]!)
+
+    // A different process entirely — with the memory store this 401s, which is
+    // exactly what a client hits mid-edit on serverless.
+    const second = instance()
+    const response = await second.handler.GET(
+      request('/content?scope=about&locale=en', { sessionId: id }),
+    )
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).data.heroTitle).toBe('About us')
+  })
+
+  it('refuses a cookie signed with a different secret', async () => {
+    const other = new SignedSessionStore({ secret: 'y'.repeat(32) })
+    const forged = (await other.create(testUser, '')).id
+
+    const response = await instance().handler.GET(
+      request('/content?scope=about&locale=en', { sessionId: forged }),
+    )
+
+    expect(response.status).toBe(401)
   })
 })
 
@@ -366,7 +422,6 @@ describe('local development auth', () => {
 
     // `local-dev` is on no allowlist, and must not need to be.
     expect(callback.status).toBe(302)
-    expect(runtime.sessions.size()).toBe(1)
 
     const id = [...callback.headers.getSetCookie().join('; ').matchAll(/copy-ink-session=([^;]+)/g)][0]![1]!
     const content = await handler.GET(request('/content?scope=&locale=en', { sessionId: id }))

@@ -22,6 +22,20 @@ The app's callback URL must be
 `https://your-site.com/api/copy-ink/auth/callback` — or the same path under a
 custom `apiPath`.
 
+## Sessions
+
+| Variable | Required for | Where it comes from |
+| --- | --- | --- |
+| `COPY_INK_SESSION_SECRET` | Sessions that outlive one process | `openssl rand -base64 32` |
+
+Set it on anything serverless, or anything running more than one instance —
+which is most production hosting. Without it sessions live in one process's
+memory, so a client is signed out the moment a request lands somewhere else.
+`copy-ink doctor` reports `session-secret` when it is missing.
+
+The same value has to be set everywhere the site runs, and changing it signs
+everyone out. See [Sessions](./server-api.mdx#sessions).
+
 ## Committing
 
 Pick one of the two groups.
@@ -80,6 +94,7 @@ you straight in. No App, no OAuth credentials, no allowlist check.
 ```bash
 COPY_INK_GITHUB_CLIENT_ID=Iv1.0123456789abcdef
 COPY_INK_GITHUB_CLIENT_SECRET=…
+COPY_INK_SESSION_SECRET=…
 COPY_INK_GITHUB_APP_ID=123456
 COPY_INK_GITHUB_INSTALLATION_ID=12345678
 COPY_INK_GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----

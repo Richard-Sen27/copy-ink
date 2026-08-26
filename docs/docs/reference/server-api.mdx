@@ -137,23 +137,57 @@ because a custom sign-in page needs the same guarantee.
 
 ```ts
 interface SessionStore {
-  create(user: CopyInkUser, token: string): EditorSession
-  get(id: string): EditorSession | null
-  destroy(id: string): void
-  size(): number
+  create(user: CopyInkUser, token: string): Promise<EditorSession>
+  get(id: string): Promise<EditorSession | null>
+  destroy(id: string): Promise<void>
+  size(): Promise<number>
 }
 ```
 
-The default is `MemorySessionStore`, hung off `globalThis` so Server Components
-and Route Handlers — which Next builds into separate module graphs — share one
-store per process.
+### Which store you get
 
-Supply your own when running several instances or short-lived serverless
-functions:
+| | |
+| --- | --- |
+| `COPY_INK_SESSION_SECRET` set | `SignedSessionStore` — the session is a signed cookie, held nowhere |
+| Unset | `MemorySessionStore` — one process, hung off `globalThis` |
+| `sessions` passed to `setupCopyInk` | Yours, whatever the environment says |
+
+`MemorySessionStore` is hung off `globalThis` so Server Components and Route
+Handlers — which Next builds into separate module graphs — share one store per
+process. That is the most it can do: a second instance, or a serverless function
+that cold-started, has its own memory and its own empty store, so a client is
+signed out mid-edit.
+
+### `SignedSessionStore`
+
+```bash
+COPY_INK_SESSION_SECRET=$(openssl rand -base64 32)
+```
+
+Set that and sign-in survives anywhere the same secret is set — which is the
+whole of the serverless problem, gone.
+
+It works because of something worth stating plainly: **the forge access token is
+never read after sign-in.** Commits are made with the GitHub App installation's
+own credentials, so what a session actually has to carry is identity, and
+identity is safe to hand back to the browser signed. The payload is the user
+plus an expiry, HMAC-SHA256 over both, verified in constant time.
+
+The trade is explicit: this store sets `token` to `''`. A backend that needs to
+act *as the signed-in user* rather than as the App has to keep the token
+server-side, and needs a stateful store:
 
 ```ts
 setupCopyInk(config, { sessions: yourRedisBackedStore })
 ```
+
+A secret shorter than 32 characters is refused rather than quietly weakening
+everything above it.
+
+### `SESSION_SECRET_ENV`, `sessionStoreFromEnv(env?)`
+
+The env var name, and the helper `setupCopyInk` uses to pick a store — it
+returns a `SignedSessionStore` when the secret is set and `null` otherwise.
 
 ### `SESSION_COOKIE`, `toPublicSession(session)`
 

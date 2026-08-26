@@ -5,6 +5,7 @@ import { CopyInkError } from '../core/errors.js'
 import type { ContentFs } from '../core/fs.js'
 import { PATH_HEADER } from '../core/headers.js'
 import { MemorySessionStore, SESSION_COOKIE, type EditorSession, type SessionStore } from './session.js'
+import { sessionStoreFromEnv } from './signed-sessions.js'
 
 export interface CopyInkRuntime {
   readonly config: ResolvedConfig
@@ -77,7 +78,7 @@ function makeDefaultEditorSession(sessions: SessionStore): () => Promise<EditorS
  */
 export function setupCopyInk(config: CopyInkConfig, options: SetupOptions): CopyInkRuntime {
   const { config: resolved } = resolveConfig(config)
-  const sessions = options.sessions ?? new MemorySessionStore()
+  const sessions = options.sessions ?? sessionStoreFromEnv() ?? new MemorySessionStore()
 
   const store = new ContentStore({
     root: options.root ?? process.cwd(),

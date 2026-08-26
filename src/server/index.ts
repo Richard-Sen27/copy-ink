@@ -49,6 +49,8 @@ export {
   SESSION_COOKIE,
   toPublicSession,
 } from './session.js'
+export { SignedSessionStore, sessionStoreFromEnv, SESSION_SECRET_ENV } from './signed-sessions.js'
+export type { SignedSessionStoreOptions } from './signed-sessions.js'
 export type { CopyInkUser, EditorSession, PublicSession, SessionStore } from './session.js'
 
 export { getServices, setServices, resetServices } from './services.js'

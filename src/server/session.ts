@@ -27,11 +27,16 @@ export const SESSION_COOKIE = 'copy-ink-session'
 
 const DEFAULT_TTL_MS = 12 * 60 * 60 * 1000
 
+/**
+ * Asynchronous throughout: the documented escape hatch for multi-instance
+ * hosting is "supply your own store", and every store worth supplying — Redis,
+ * a database, a signed cookie — has an async read.
+ */
 export interface SessionStore {
-  create(user: CopyInkUser, token: string): EditorSession
-  get(id: string): EditorSession | null
-  destroy(id: string): void
-  size(): number
+  create(user: CopyInkUser, token: string): Promise<EditorSession>
+  get(id: string): Promise<EditorSession | null>
+  destroy(id: string): Promise<void>
+  size(): Promise<number>
 }
 
 const SHARED_SESSIONS = Symbol.for('copy-ink.sessions')
@@ -72,7 +77,7 @@ export class MemorySessionStore implements SessionStore {
     this.now = options.now ?? Date.now
   }
 
-  create(user: CopyInkUser, token: string): EditorSession {
+  async create(user: CopyInkUser, token: string): Promise<EditorSession> {
     this.sweep()
 
     const createdAt = this.now()
@@ -88,7 +93,7 @@ export class MemorySessionStore implements SessionStore {
     return session
   }
 
-  get(id: string): EditorSession | null {
+  async get(id: string): Promise<EditorSession | null> {
     const session = this.sessions.get(id)
     if (!session) return null
 
@@ -100,11 +105,11 @@ export class MemorySessionStore implements SessionStore {
     return session
   }
 
-  destroy(id: string): void {
+  async destroy(id: string): Promise<void> {
     this.sessions.delete(id)
   }
 
-  size(): number {
+  async size(): Promise<number> {
     return this.sessions.size
   }
 

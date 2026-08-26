@@ -41,6 +41,7 @@ COPY_INK_GITHUB_CLIENT_SECRET=
 COPY_INK_GITHUB_APP_ID=
 COPY_INK_GITHUB_PRIVATE_KEY=
 COPY_INK_GITHUB_INSTALLATION_ID=
+COPY_INK_SESSION_SECRET=
 ```
 
 Full descriptions in the [environment variable
@@ -50,6 +51,23 @@ Preview deployments do not need them. Point previews at
 `backend: { type: 'local' }` if you want the editor to work there without
 writing to your repository — a local write on a read-only serverless filesystem
 fails, so treat preview editing as a development convenience only.
+
+## Sessions on serverless
+
+Set `COPY_INK_SESSION_SECRET` — `openssl rand -base64 32` — before you hand a
+site over.
+
+Serverless hosting spreads requests across instances that share no memory, so a
+session held in one process is invisible to the next request. The symptom is
+nasty precisely because it is intermittent: the editor stops loading, or Publish
+returns 401, partway through a client's session, with no pattern they can
+describe.
+
+With the secret set, the session is a signed cookie that any instance can
+verify, so there is nothing to share. Use the same value everywhere the site
+runs; changing it signs everyone out. [Sessions](../reference/server-api.mdx#sessions)
+explains why this is safe — the forge token is not in there, because nothing
+reads it after sign-in.
 
 ## The redeploy loop
 
@@ -122,6 +140,7 @@ npx copy-ink doctor
 ```
 
 - [ ] `doctor` is clean in the production environment
+- [ ] `COPY_INK_SESSION_SECRET` is set, and the same on every instance
 - [ ] The GitHub App is installed on the repository, with Contents: write
 - [ ] The OAuth callback URL matches the deployed domain
 - [ ] `auth.allowlist` contains the client, not just you

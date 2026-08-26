@@ -153,6 +153,16 @@ export const doctor: Command = async (ctx): Promise<CommandResult> => {
       )
     }
 
+    if (env.COPY_INK_SESSION_SECRET) {
+      lines.push('Sessions: signed cookie')
+    } else {
+      issues.push(
+        issue('warning', 'session-secret', 'No COPY_INK_SESSION_SECRET, so sessions live in one process.', {
+          hint: 'On serverless or several instances a client is signed out whenever a request lands elsewhere. Generate one with: openssl rand -base64 32',
+        }),
+      )
+    }
+
     if (!env.COPY_INK_GITHUB_CLIENT_ID || !env.COPY_INK_GITHUB_CLIENT_SECRET) {
       issues.push(
         issue('error', 'oauth-credentials', 'No GitHub OAuth credentials in the environment.', {

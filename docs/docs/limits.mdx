@@ -31,8 +31,11 @@ Point heavy users at remote URLs.
 single-client site this effectively never fires; for a site with several
 simultaneous editors it will.
 
-**Sessions are per-process.** Multiple instances or cold-starting serverless
-functions need a shared [`SessionStore`](./reference/server-api.mdx#sessions).
+**Sessions need a secret in production.** Set `COPY_INK_SESSION_SECRET` and
+sign-in is a signed cookie that any instance can verify. Leave it unset and
+sessions live in one process's memory, so serverless or multi-instance hosting
+signs a client out mid-edit. See
+[Sessions](./reference/server-api.mdx#sessions).
 
 **Editing is a popover, not in-place.** `contenteditable` fights
 paste-with-styles, IME input, mobile keyboards and React's controlled inputs.

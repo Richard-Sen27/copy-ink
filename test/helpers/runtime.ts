@@ -4,7 +4,7 @@ import type { CopyInkConfig } from '../../src/config/index.js'
 import { memoryFs } from '../../src/core/fs.js'
 import { resetRuntime, setupCopyInk, type CopyInkRuntime } from '../../src/server/runtime.js'
 import { MemorySessionStore } from '../../src/server/session.js'
-import type { EditorSession } from '../../src/server/session.js'
+import type { EditorSession, SessionStore } from '../../src/server/session.js'
 
 export const testUser = {
   login: 'jane',
@@ -50,6 +50,7 @@ export interface TestRuntimeOptions {
   readonly config?: CopyInkConfig
   readonly path?: string
   readonly editing?: boolean
+  readonly sessions?: SessionStore
 }
 
 export const defaultFiles: Record<string, string> = {
@@ -75,7 +76,7 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): CopyInkRunt
 
   return setupCopyInk(options.config ?? baseConfig, {
     // Each test gets its own store; the default is shared across the process.
-    sessions: new MemorySessionStore({ isolate: true }),
+    sessions: options.sessions ?? new MemorySessionStore({ isolate: true }),
     root: 'site',
     fs: memoryFs({ ...defaultFiles, ...options.files }),
     cache: false,
