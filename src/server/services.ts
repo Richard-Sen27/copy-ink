@@ -15,17 +15,23 @@ export interface CopyInkServices {
 }
 
 let overrides: Partial<CopyInkServices> = {}
-let cached: CopyInkServices | null = null
+
+/**
+ * Keyed by runtime, not global: the backend is built from the runtime's root,
+ * so a second `setupCopyInk` — which `next dev` does on every reload — must not
+ * be handed services still pointing at the previous one.
+ */
+let cache = new WeakMap<CopyInkRuntime, CopyInkServices>()
 
 /** Test and host hook for supplying a different auth provider or backend. */
 export function setServices(next: Partial<CopyInkServices>): void {
   overrides = next
-  cached = null
+  cache = new WeakMap()
 }
 
 export function resetServices(): void {
   overrides = {}
-  cached = null
+  cache = new WeakMap()
 }
 
 /**
@@ -67,12 +73,14 @@ function buildBackend(runtime: CopyInkRuntime): ContentBackend {
 }
 
 export function getServices(runtime: CopyInkRuntime): CopyInkServices {
-  if (cached) return cached
+  const existing = cache.get(runtime)
+  if (existing) return existing
 
-  cached = {
+  const services: CopyInkServices = {
     auth: overrides.auth !== undefined ? overrides.auth : buildAuth(runtime),
     backend: overrides.backend ?? buildBackend(runtime),
   }
 
-  return cached
+  cache.set(runtime, services)
+  return services
 }
