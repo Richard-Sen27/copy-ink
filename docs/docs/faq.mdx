@@ -101,6 +101,8 @@ which would give you a preview deployment per changeset, is a v2 feature.
 
 ### Is it production-ready?
 
-It is v0.1.0. The architecture and the API are settled; the version number is
-honest about the mileage. Read [Limits](./limits.mdx) before betting a client
-project on it.
+It is v0.2.0. The architecture is settled and the API is close, but 0.2.0 moved
+one extension point — `SessionStore` is now async — so treat the extension
+points as still moving. The version number is honest about the mileage. Read
+[Limits](./limits.mdx) before betting a client project on it, and set
+`COPY_INK_SESSION_SECRET` before you deploy.
