@@ -3,10 +3,8 @@ import { resolveConfig, type ResolvedConfig } from '../config/resolve.js'
 import { ContentStore } from '../content/store.js'
 import { CopyInkError } from '../core/errors.js'
 import type { ContentFs } from '../core/fs.js'
+import { PATH_HEADER } from '../core/headers.js'
 import { MemorySessionStore, SESSION_COOKIE, type EditorSession, type SessionStore } from './session.js'
-
-/** Header the middleware stamps with the request's pathname. */
-export const PATH_HEADER = 'x-copy-ink-path'
 
 export interface CopyInkRuntime {
   readonly config: ResolvedConfig
@@ -120,3 +118,6 @@ export function peekRuntime(): CopyInkRuntime | null {
 export function resetRuntime(): void {
   current = null
 }
+
+/** Re-exported so `copy-ink/server` keeps one import surface. */
+export { PATH_HEADER }

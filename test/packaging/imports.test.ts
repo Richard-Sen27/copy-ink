@@ -107,6 +107,21 @@ describe('server entry', () => {
   })
 })
 
+describe('middleware entry', () => {
+  const middleware = walk('middleware.ts')
+
+  it('stays loadable on the Edge runtime', () => {
+    // It used to take PATH_HEADER from server/runtime.js, which dragged the
+    // content store and `process.cwd()` into a bundle that has neither, and
+    // failed the host's build rather than copy-ink's.
+    expect([...middleware.externals].sort()).toEqual(['next/server'])
+    expect([...middleware.files].map((file) => relative(SRC, file)).sort()).toEqual([
+      'core/headers.ts',
+      'middleware.ts',
+    ])
+  })
+})
+
 describe('client entry', () => {
   const client = walk('client.ts')
 

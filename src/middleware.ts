@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { PATH_HEADER } from './server/runtime.js'
+import { PATH_HEADER } from './core/headers.js'
 
 export interface CopyInkMiddlewareOptions {
   /** Runs first; returning a response short-circuits copy-ink's header. */
