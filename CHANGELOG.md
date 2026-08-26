@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on their own.
 - **Remote image hosts and the upload size limit are enforced on the server.** Both checks
   existed only in the editor, so neither bound anything.
+- **The post-sign-in redirect no longer accepts `/\evil.com`.** Browsers normalise a backslash to
+  a slash, so the guard against `//` was reachable around — at the one moment a client is most
+  likely to trust wherever they land. Control characters are refused too.
 
 ### Fixed
 

@@ -61,6 +61,11 @@ describe('safeReturnPath', () => {
     ['https://evil.test', '/'],
     ['//evil.test', '/'],
     ['javascript:alert(1)', '/'],
+    // Browsers normalise a backslash to a slash, so this is `//evil.test`.
+    ['/\\evil.test', '/'],
+    ['/\\\\evil.test', '/'],
+    ['/about\nX-Injected: 1', '/'],
+    ['/about?next=/x#y', '/about?next=/x#y'],
   ])('%o -> %o', (input, expected) => {
     expect(safeReturnPath(input)).toBe(expected)
   })
