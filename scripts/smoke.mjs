@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/**
+ * Builds a real Next app against the built package.
+ *
+ * Unit tests cannot see a whole class of failure here: whether the middleware
+ * loads on the Edge runtime, whether a route handler resolves its entry point,
+ * whether the editor stays out of a visitor's bundle once Next has done the
+ * bundling. Each of those breaks the host's build, not copy-ink's, so this
+ * runs the host's build.
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+const site = join(root, 'test/fixtures/site')
+
+function run(command, args, cwd) {
+  execFileSync(command, args, { cwd, stdio: 'inherit', env: process.env })
+}
+
+function fail(message) {
+  console.error(`\nsmoke: ${message}`)
+  process.exit(1)
+}
+
+// The fixture resolves `copy-ink` to the repo it lives in; everything else it
+// needs comes from the root node_modules by ordinary upward resolution.
+const modules = join(site, 'node_modules')
+mkdirSync(modules, { recursive: true })
+if (!existsSync(join(modules, 'copy-ink'))) symlinkSync(root, join(modules, 'copy-ink'), 'dir')
+
+rmSync(join(site, '.next'), { recursive: true, force: true })
+
+console.log('smoke: generating types')
+run(process.execPath, [join(root, 'dist/cli/bin.js'), 'types'], site)
+
+console.log('smoke: building')
+run(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'build'], site)
+
+// --- what the build has to have produced ---------------------------------
+
+const manifest = JSON.parse(readFileSync(join(site, '.copy-ink/manifest.json'), 'utf8'))
+const notes = manifest.collectionRoutes?.find((entry) => entry.collection === 'notes')
+
+if (notes?.pattern !== '/notes/[slug]') {
+  fail(`expected the notes item route to be derived, got ${JSON.stringify(notes)}`)
+}
+
+const pages = join(site, '.next/server/app')
+const home = readFileSync(join(pages, 'index.html'), 'utf8')
+
+if (!home.includes('Smoke test heading')) {
+  fail('the home page did not render its content as plain text')
+}
+
+// `<Copy>` emits the string and nothing else — no wrapper, no attribute.
+if (home.includes('data-copy-field')) {
+  fail('a visitor page carried an editing anchor')
+}
+
+const chunks = join(site, '.next/static/chunks')
+const editorChunks = readdirSync(chunks, { recursive: true })
+  .filter((name) => typeof name === 'string' && name.endsWith('.js'))
+  .filter((name) => readFileSync(join(chunks, name), 'utf8').includes('data-copy-ink-editing'))
+
+for (const chunk of editorChunks) {
+  const name = chunk.split('/').pop()
+  if (home.includes(name)) fail(`the home page references the editor chunk ${name}`)
+}
+
+// The slug is the file name, `first.yml`, not the title.
+const note = readFileSync(join(pages, 'notes/first.html'), 'utf8')
+if (!note.includes('<strong>markdown</strong>')) {
+  fail('the note page did not render its Markdown')
+}
+
+console.log(
+  `\nsmoke: ok — ${editorChunks.length} editor chunk(s) built, 0 referenced by a visitor page`,
+)

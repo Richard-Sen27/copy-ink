@@ -1,0 +1,5 @@
+.next/
+node_modules/
+.copy-ink/
+*.tsbuildinfo
+next-env.d.ts

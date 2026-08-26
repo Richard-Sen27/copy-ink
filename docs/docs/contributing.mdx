@@ -17,9 +17,10 @@ npm run typecheck   # tsc --noEmit
 npm test            # vitest run
 npm run build       # tsc -p tsconfig.build.json
 npm run test:watch  # vitest
+npm run test:app    # build a real Next app against the package
 ```
 
-All three run automatically before publish (`prepublishOnly`).
+The first three run automatically before publish (`prepublishOnly`).
 
 ## What the tests cover
 
@@ -28,10 +29,22 @@ All three run automatically before publish (`prepublishOnly`).
 - The Markdown allowlist, including XSS bypass attempts
 - The publish pipeline and the changeset
 - The CLI
+- The publish validator, including the traversal attempts it exists to refuse
 - **An import-graph assertion that the editor never enters the visitor bundle**
 
 That last one guards the whole premise of the library, so please keep it
 passing. It lives in `test/packaging/imports.test.ts`.
+
+### The smoke build
+
+`npm run test:app` builds `test/fixtures/site` — a small but complete App Router
+project — against the freshly built package, then checks the prerendered HTML.
+
+It exists because a whole class of failure is invisible to unit tests: whether
+`copy-ink/middleware` loads on the Edge runtime, whether a route handler
+resolves its entry point, whether the editor really stays out of a visitor's
+bundle once Next has done the bundling. Each of those breaks the *host's* build
+rather than copy-ink's, so this builds a host.
 
 ## Layout
 

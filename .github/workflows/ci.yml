@@ -44,6 +44,26 @@ jobs:
       - name: Build
         run: npm run build
 
+  smoke:
+    name: Next app build
+    runs-on: ubuntu-latest
+
+    # Unit tests cannot see whether the middleware loads on the Edge runtime, or
+    # whether the editor stays out of a visitor's bundle once Next has bundled
+    # it. Both break the host's build rather than copy-ink's, so build a host.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build a real Next app against the package
+        run: npm run test:app
+
   compat:
     name: Oldest supported Node
     runs-on: ubuntu-latest

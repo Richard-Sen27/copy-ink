@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`getServices` is memoised per runtime**, not once per process, so a second `setupCopyInk`
+  is no longer handed a backend pointing at the previous project root.
+- **The CLI no longer prints `MODULE_TYPELESS_PACKAGE_JSON`** on every run in a project without
+  `"type": "module"` — which is every `create-next-app` project. Only that warning is hidden.
 - **`copy-ink/middleware` no longer breaks an Edge build.** It took `PATH_HEADER` from the server
   runtime, which pulled the content store — and `process.cwd()` — into a bundle that has neither.
 
