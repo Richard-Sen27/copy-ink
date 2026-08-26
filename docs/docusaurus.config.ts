@@ -68,6 +68,15 @@ const config: Config = {
   },
 
   headTags: [
+    // Search Console ownership proof for the https://richard-sen27.github.io/copy-ink/
+    // URL-prefix property. A Domain property would need DNS records on github.io.
+    {
+      tagName: 'meta',
+      attributes: {
+        name: 'google-site-verification',
+        content: 'v6a5MLwOEo615mqUSXb3seXqnCg8iz_3zcVTCgRNN38',
+      },
+    },
     {
       tagName: 'link',
       attributes: {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
