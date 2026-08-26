@@ -3,7 +3,13 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src",
-    "noEmit": false
+    "noEmit": false,
+    // The published tarball carries no maps: `src` is not shipped, so they
+    // would resolve to nothing. Consumers read the `.d.ts`, which keeps its
+    // JSDoc via `removeComments: false`. Local dev and test still get maps
+    // from the base config.
+    "sourceMap": false,
+    "declarationMap": false
   },
   "include": ["src"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"]
