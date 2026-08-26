@@ -57,7 +57,7 @@
   --ifm-navbar-height: 3.75rem;
   --ifm-navbar-padding-horizontal: 1.25rem;
   --ifm-navbar-shadow: none;
-  --ifm-navbar-background-color: rgb(255 255 255 / 80%);
+  --ifm-navbar-background-color: rgb(255 255 255 / 90%);
   --ifm-navbar-link-color: var(--ci-text-muted);
   --ifm-navbar-link-hover-color: var(--ci-text);
 
@@ -98,6 +98,8 @@
   --ifm-container-width-xl: 1400px;
   --doc-sidebar-width: 270px;
 
+  --ci-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
   --docusaurus-highlighted-code-line-bg: rgb(0 0 0 / 6%);
 }
 
@@ -123,7 +125,7 @@
   --ifm-color-primary-lightest: #b4dbff;
 
   --ifm-code-background: rgb(255 255 255 / 9%);
-  --ifm-navbar-background-color: rgb(10 10 10 / 80%);
+  --ifm-navbar-background-color: rgb(10 10 10 / 90%);
 
   --docusaurus-highlighted-code-line-bg: rgb(255 255 255 / 8%);
 }
@@ -213,6 +215,7 @@ kbd {
 
 .navbar-sidebar {
   border-right: 1px solid var(--ci-border);
+  background: var(--ci-bg);
 }
 
 .navbar-sidebar__brand {
@@ -265,13 +268,9 @@ kbd {
 
 /* --------------------------------------------------------------- sidebar -- */
 
-.theme-doc-sidebar-container {
-  border-right: 1px solid var(--ci-border) !important;
-}
-
 .theme-doc-sidebar-menu {
   font-size: 0.875rem;
-  padding: 0.5rem 0.25rem;
+  padding: 0.75rem 0.25rem 2rem;
 }
 
 .menu__link {
@@ -279,10 +278,6 @@ kbd {
   line-height: 1.45;
   transition: background-color var(--ifm-transition-fast),
     color var(--ifm-transition-fast);
-}
-
-.menu__link--active:not(.menu__link--sublist) {
-  font-weight: 500;
 }
 
 .menu__list-item-collapsible {
@@ -293,29 +288,108 @@ kbd {
   background: var(--ci-hover);
 }
 
-/* Top-level categories read as section headings, not as links. */
-.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link {
+/* Every top-level entry carries an icon and reads a shade darker than its
+   children. The icon keys off the item's href — the build already throws on a
+   broken link, so these selectors cannot drift silently. */
+.theme-doc-sidebar-menu > .menu__list-item > .menu__link,
+.theme-doc-sidebar-menu > .menu__list-item > .menu__list-item-collapsible > .menu__link {
   color: var(--ci-text);
-  font-weight: 600;
-  font-size: 0.8125rem;
-  letter-spacing: 0.01em;
+  font-weight: 500;
 }
 
-.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible:hover,
-.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link:hover {
-  background: transparent;
+.theme-doc-sidebar-menu > .menu__list-item > .menu__link::before,
+.theme-doc-sidebar-menu
+  > .menu__list-item
+  > .menu__list-item-collapsible
+  > .menu__link::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.6rem;
+  background-color: currentColor;
+  opacity: 0.7;
+  mask: var(--ci-nav-icon, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6'/%3E%3C/svg%3E")) no-repeat center / contain;
+  -webkit-mask: var(--ci-nav-icon, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6'/%3E%3C/svg%3E")) no-repeat center / contain;
 }
 
-/* Guide rail down each nested group, like a tree. */
+.theme-doc-sidebar-menu .menu__link[href$='/docs/intro'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/category/getting-started'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m10 8 6 4-6 4z'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/category/guides'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16.2 7.8-2.1 6.4-6.4 2.1 2.1-6.4z'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/category/reference'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 18 6-6-6-6M8 6l-6 6 6 6'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/troubleshooting'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/faq'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/limits'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/%3E%3Cpath d='M4 22V15'/%3E%3C/svg%3E");
+}
+
+.theme-doc-sidebar-menu .menu__link[href$='/docs/contributing'] {
+  --ci-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M13 6h3a2 2 0 0 1 2 2v7'/%3E%3Cpath d='M6 9v12'/%3E%3C/svg%3E");
+}
+
+/* Children: lighter, and the rail runs under the parent's icon. */
 .menu__list .menu__list {
-  margin-left: 0.7rem;
-  padding-left: 0.5rem;
+  margin-left: 1.1rem;
+  padding-left: 0.75rem;
   border-left: 1px solid var(--ci-border);
 }
 
+.menu__list .menu__list .menu__link {
+  position: relative;
+  color: var(--ci-text-muted);
+}
+
+.menu__list .menu__list .menu__link--active {
+  color: var(--ci-text);
+  font-weight: 500;
+}
+
+/* The active child marks its place on the rail. */
+.menu__list .menu__list .menu__link--active::before {
+  content: '';
+  position: absolute;
+  top: 0.3rem;
+  bottom: 0.3rem;
+  left: calc(-0.75rem - 1px);
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ci-text);
+}
+
+/* Infima's caret is a filtered background image; a masked chevron follows the
+   text colour instead, and both states are set here rather than inherited. */
 .menu__caret::before,
 .menu__link--sublist-caret::after {
-  opacity: 0.5;
+  background: currentColor;
+  filter: none;
+  opacity: 0.6;
+  transform: none;
+  transition: transform var(--ifm-transition-fast);
+  mask: var(--ci-chevron) no-repeat center / 0.8rem;
+  -webkit-mask: var(--ci-chevron) no-repeat center / 0.8rem;
+}
+
+.menu__list-item--collapsed .menu__caret::before,
+.menu__list-item--collapsed .menu__link--sublist-caret::after {
+  transform: rotate(-90deg);
 }
 
 /* Collapse button pinned to the bottom of the sidebar. */
@@ -329,26 +403,44 @@ div[class*='expandButton'] {
 
 .table-of-contents {
   font-size: 0.8125rem;
-  border-left: 1px solid var(--ci-border);
-  padding-left: 1rem;
+  padding: 0 0 0 0.25rem;
 }
 
 .table-of-contents__left-border {
   border: none;
 }
 
+/* The rail lives on the links, not the container, so the active heading can
+   own its segment of it and the line stays unbroken between items. */
+.table-of-contents li {
+  margin: 0;
+}
+
 .table-of-contents__link {
   display: block;
-  transition: color var(--ifm-transition-fast);
+  padding: 0.3rem 0 0.3rem 0.9rem;
+  border-left: 2px solid var(--ci-border);
+  transition: color var(--ifm-transition-fast),
+    border-color var(--ifm-transition-fast);
 }
 
-.table-of-contents__link:hover,
+.table-of-contents ul {
+  padding-left: 0;
+}
+
+.table-of-contents ul .table-of-contents__link {
+  padding-left: 1.7rem;
+}
+
+.table-of-contents__link:hover {
+  color: var(--ci-text);
+  border-left-color: var(--ci-border-strong);
+}
+
 .table-of-contents__link--active {
   color: var(--ci-text);
-}
-
-.table-of-contents__link--active {
   font-weight: 500;
+  border-left-color: var(--ci-text);
 }
 
 /* Headings that are code read as chips otherwise, which is noisy in a list. */
@@ -363,6 +455,7 @@ div[class*='expandButton'] {
   content: 'On this page';
   display: block;
   margin-bottom: 0.6rem;
+  padding-left: 0.9rem;
   color: var(--ci-text);
   font-size: 0.75rem;
   font-weight: 600;
@@ -480,7 +573,7 @@ div[class*='expandButton'] {
   }
 }
 
-/* ------------------------------------------------------------ code blocks -- */
+/* ----------------------------------------------------------- code blocks -- */
 
 .theme-code-block {
   border: 1px solid var(--ci-border);
@@ -526,7 +619,11 @@ div[class*='admonitionHeading'] {
   letter-spacing: 0.04em;
 }
 
-/* -------------------------------------------------- footer of a doc page -- */
+/* ------------------------------------------------ around the page itself -- */
+
+.breadcrumbs {
+  margin-bottom: 1.25rem;
+}
 
 .breadcrumbs__item--active .breadcrumbs__link {
   color: var(--ci-text);
@@ -535,6 +632,10 @@ div[class*='admonitionHeading'] {
 
 .breadcrumbs__link {
   color: var(--ci-text-muted);
+}
+
+.breadcrumbs__item:not(:last-child)::after {
+  opacity: 0.45;
 }
 
 .pagination-nav__link {
@@ -556,8 +657,75 @@ div[class*='admonitionHeading'] {
 }
 
 .pagination-nav__label {
+  color: var(--ci-text);
   font-size: 0.9375rem;
   font-weight: 500;
+}
+
+/* The arrows belong to the direction, not to the title text. */
+.pagination-nav__link--prev .pagination-nav__label::before {
+  content: '\2190';
+  margin-right: 0.4rem;
+  color: var(--ci-text-faint);
+}
+
+.pagination-nav__link--next .pagination-nav__label::after {
+  content: '\2192';
+  margin-left: 0.4rem;
+  color: var(--ci-text-faint);
+}
+
+/* Cards on the generated category index pages. */
+[class*='cardContainer'] {
+  --ifm-link-color: var(--ci-text);
+  --ifm-link-hover-color: var(--ci-text);
+
+  border: 1px solid var(--ci-border);
+  border-radius: 12px;
+  box-shadow: none;
+  transition: border-color var(--ifm-transition-fast),
+    background-color var(--ifm-transition-fast);
+}
+
+[class*='cardContainer']:hover {
+  border-color: var(--ci-border-strong);
+  background: var(--ci-bg-subtle);
+  box-shadow: none;
+}
+
+[class*='cardTitle'] {
+  align-items: center;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.theme-doc-card-heading::after {
+  content: '\2192';
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--ci-text-faint);
+  font-weight: 400;
+}
+
+/* Swap the theme's emoji for the same glyph the sidebar uses. */
+.theme-doc-card-icon {
+  display: inline-flex;
+  font-size: 0;
+}
+
+.theme-doc-card-icon::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  opacity: 0.7;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+[class*='cardDescription'] {
+  color: var(--ci-text-muted);
+  font-size: 0.875rem;
 }
 
 .theme-doc-footer {
@@ -567,9 +735,82 @@ div[class*='admonitionHeading'] {
   font-size: 0.8125rem;
 }
 
+.theme-edit-this-page {
+  color: var(--ci-text-muted);
+}
+
+.theme-edit-this-page:hover {
+  color: var(--ci-text);
+  text-decoration: none;
+}
+
 .theme-last-updated {
   color: var(--ci-text-faint);
   font-style: normal;
+}
+
+button[class*='backToTopButton'] {
+  border: 1px solid var(--ci-border);
+  background-color: var(--ci-bg);
+  box-shadow: var(--ci-shadow);
+}
+
+button[class*='backToTopButton']:hover {
+  background-color: var(--ci-bg-subtle);
+}
+
+button[class*='backToTopButton']::after {
+  background-color: var(--ci-text);
+}
+
+/* --------------------------------------------------------- small screens -- */
+
+.navbar-sidebar__backdrop {
+  background-color: rgb(0 0 0 / 45%);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.navbar-sidebar__items {
+  padding: 0.5rem;
+}
+
+.navbar-sidebar__back {
+  border-radius: 6px;
+  background: var(--ci-bg-subtle);
+  color: var(--ci-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* The floating "On this page" dropdown that replaces the desktop TOC. */
+button[class*='tocCollapsibleButton'] {
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+button[class*='tocCollapsibleButton']::after {
+  background: currentColor;
+  filter: none;
+  mask: var(--ci-chevron) no-repeat center / 0.9rem;
+  -webkit-mask: var(--ci-chevron) no-repeat center / 0.9rem;
+  transform: rotate(-90deg);
+}
+
+button[class*='tocCollapsibleButtonExpanded']::after {
+  transform: none;
+}
+
+[class*='tocCollapsible'] {
+  border: 1px solid var(--ci-border);
+  border-radius: 10px;
+  background: var(--ci-bg);
+}
+
+[class*='tocCollapsible'] .table-of-contents__link {
+  border-left: none;
+  padding-left: 0;
 }
 
 /* --------------------------------------------------------------- buttons -- */
