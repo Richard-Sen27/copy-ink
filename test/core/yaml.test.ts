@@ -133,6 +133,53 @@ describe('document round-tripping', () => {
     expect(getPlainValue(parseContentDocument(SOURCE), ['nope'])).toBeUndefined()
   })
 
+  it('opens an empty namespace, comment and all', () => {
+    const doc = parseContentDocument('hero: # the top of the page\nb: 1\n')
+    setDocumentValue(doc, ['hero', 'title'], 'x')
+    const out = serialiseDocument(doc)
+
+    expect(parseContent(out)).toEqual({ hero: { title: 'x' }, b: 1 })
+    expect(out).toContain('# the top of the page')
+  })
+
+  it('refuses to write through a value, with an error a host can branch on', () => {
+    const doc = parseContentDocument('hero: hi\n')
+    expect(() => setDocumentValue(doc, ['hero', 'title'], 'x')).toThrow(CopyInkError)
+  })
+
+  it('edits through an alias without touching what it was borrowed from', () => {
+    const doc = parseContentDocument('a: &x\n  t: one\n  u: two\nb: *x\n')
+    setDocumentValue(doc, ['b', 't'], 'new')
+    expect(parseContent(serialiseDocument(doc))).toEqual({
+      a: { t: 'one', u: 'two' },
+      b: { t: 'new', u: 'two' },
+    })
+  })
+
+  it('resolves merge keys, and writes them back as merge keys', () => {
+    const source = 'd: &d\n  t: one\ne:\n  <<: *d\n  u: 2\n'
+    expect(parseContent(source).e).toEqual({ t: 'one', u: 2 })
+
+    const doc = parseContentDocument(source)
+    setDocumentValue(doc, ['e', 'u'], 3)
+    expect(serialiseDocument(doc)).toBe(source.replace('u: 2', 'u: 3'))
+  })
+
+  it('keeps a trailing comment when a line becomes several', () => {
+    const doc = parseContentDocument('title: "Hi" # keep short\n')
+    setDocumentValue(doc, ['title'], 'a\nb')
+    const out = serialiseDocument(doc)
+
+    expect(out).toContain('# keep short')
+    expect(parseContent(out).title).toBe('a\nb')
+  })
+
+  it('leaves the quotes of untouched lines alone', () => {
+    const doc = parseContentDocument("a: 'single'\nb: \"double\"\nc: x\n")
+    setDocumentValue(doc, ['c'], 'y')
+    expect(serialiseDocument(doc)).toBe("a: 'single'\nb: \"double\"\nc: y\n")
+  })
+
   it('refuses to replace the whole document by path', () => {
     expect(() => setDocumentValue(parseContentDocument('a: 1'), [], {})).toThrow(CopyInkError)
   })

@@ -203,6 +203,19 @@ export interface RouteResolution {
 }
 
 /**
+ * A URL carries `/über-uns` percent-encoded; the content file does not. A
+ * segment that decodes to something with path meaning is left as it came.
+ */
+function decodeSegment(segment: string): string {
+  try {
+    const decoded = decodeURIComponent(segment)
+    return /[/\\\u0000]/.test(decoded) || decoded === '.' || decoded === '..' ? segment : decoded
+  } catch {
+    return segment
+  }
+}
+
+/**
  * Maps a URL pathname to a scope and locale. The pathname is supplied by
  * copy-ink's middleware, never inferred from `usePathname()`.
  */
@@ -214,7 +227,9 @@ export function routeToScope(
   },
 ): RouteResolution {
   const withoutQuery = pathname.split(/[?#]/)[0] ?? ''
-  const segments = stripRouteGroups(withoutQuery.split('/').filter((s) => s !== ''))
+  const segments = stripRouteGroups(
+    withoutQuery.split('/').filter((s) => s !== '').map(decodeSegment),
+  )
 
   const first = segments[0]
   if (first !== undefined && options.locales.includes(first)) {
@@ -261,6 +276,9 @@ export interface ScopeEntry {
 /**
  * Walks a locale's content tree and lists every addressable page scope.
  * Collection directories are skipped — they are addressed by item, not route.
+ *
+ * `skipDirs` are paths from the locale root, not names: a `/shipping/de` page
+ * has nothing to do with the German locale.
  */
 export function listScopes(
   fs: ContentFs,
@@ -275,8 +293,9 @@ export function listScopes(
       const full = joinPath(dir, entry)
 
       if (fs.isDirectory(full)) {
-        if (skip.has(entry)) continue
-        walk(full, joinPath(prefix, entry))
+        const relative = joinPath(prefix, entry)
+        if (skip.has(relative)) continue
+        walk(full, relative)
         continue
       }
 
