@@ -1,6 +1,6 @@
 {
   "name": "copy-ink",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Git-backed inline CMS for Next.js sites built for non-technical clients. Production renders plain text with zero editor JS.",
   "license": "MIT",
   "author": "Richard Senger",
