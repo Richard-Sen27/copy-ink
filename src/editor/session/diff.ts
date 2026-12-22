@@ -106,6 +106,23 @@ export function plainText(markdown: string): string {
   return text.trim()
 }
 
+/**
+ * Where the links of two versions lead that the other one's do not. The words
+ * say nothing of it, and nothing is to go online that nobody was shown.
+ */
+export function linkChanges(before: string, after: string): { removed: string[]; added: string[] } {
+  const [old, next] = [linksIn(before), linksIn(after)]
+  return {
+    removed: [...old].filter((href) => !next.has(href)),
+    added: [...next].filter((href) => !old.has(href)),
+  }
+}
+
+function linksIn(markdown: string): Set<string> {
+  const cells = parseDoc(markdown.replace(/\r\n?/g, '\n'))?.lines.flatMap((line) => line.text) ?? []
+  return new Set(cells.flatMap(({ marks }) => marks.flatMap((mark) => (mark.type === 'link' && mark.href ? [mark.href] : []))))
+}
+
 /** A value as a client would say it. */
 export function displayValue(schema: FieldSchema | null, value: FieldValue | undefined): string {
   if (value === undefined || value === null || value === '') return ''

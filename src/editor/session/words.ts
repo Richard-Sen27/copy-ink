@@ -20,6 +20,8 @@ export const words = {
     before: 'Before',
     after: 'After',
     nothing: 'Nothing',
+    onlyFormatting: 'The words are the same. Only the formatting changed.',
+    links: 'Link addresses:',
     removed: 'Removed',
     show: 'Show on page',
     goesNow: 'Your changes appear on the site right away.',

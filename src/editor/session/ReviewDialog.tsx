@@ -20,7 +20,7 @@ import { changeKey } from '../changeset.js'
 import type { Change, FieldChange, ImageChange, PublishConflict } from '../types.js'
 import { useEditorSession } from './context.js'
 import type { ChangeDescription } from './describe.js'
-import { diffList, diffText, displayValue, shorten } from './diff.js'
+import { diffList, diffText, displayValue, linkChanges, shorten } from './diff.js'
 import { imageOf } from './session.js'
 import { words } from './words.js'
 
@@ -330,10 +330,32 @@ function ValueChange(props: { change: FieldChange | ImageChange; schema: FieldSc
       </p>
     )
   }
-  return old === next ? (
-    <TextDiff before={String(before ?? '')} after={String(after ?? '')} />
-  ) : (
-    <TextDiff before={old} after={next} />
+  if (schema?.type === 'richtext') return <RichDiff before={String(before ?? '')} after={String(after ?? '')} words={[old, next]} />
+  return <TextDiff before={old} after={next} />
+}
+
+function RichDiff(props: { before: string; after: string; words: readonly [string, string] }): React.ReactNode {
+  const { before, after, words } = props
+  const links = useMemo(() => linkChanges(before, after), [before, after])
+  const relinked = links.removed.length + links.added.length > 0
+
+  return (
+    <>
+      {words[0] !== words[1] ? <TextDiff before={words[0]} after={words[1]} /> : null}
+      {words[0] === words[1] && !relinked ? (
+        <>
+          <p className="ci-quiet">{text.onlyFormatting}</p>
+          <TextDiff before={before} after={after} />
+        </>
+      ) : null}
+      {relinked ? (
+        <p className="ci-diff">
+          <span className="ci-quiet">{text.links}</span>{' '}
+          {links.removed.map((href) => <del key={href}>{href} </del>)}
+          {links.added.map((href) => <ins key={href}>{href} </ins>)}
+        </p>
+      ) : null}
+    </>
   )
 }
 
