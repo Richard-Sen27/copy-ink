@@ -13,6 +13,7 @@ export { deepActiveElement, focusableIn, useFocusScope, type FocusScopeOptions }
 export { Icon, type IconName } from './icons.js'
 export { Menu, type MenuItem, type MenuProps } from './Menu.js'
 export { mountUi, type MountedUi, type MountOptions } from './mount.js'
+export { placePopover, Popover, type PopoverProps } from './Popover.js'
 export { Layer, UiRoot, type Theme, type UiRootProps } from './root.js'
 export { adoptStyles, UI_CSS } from './styles.js'
 export { useToast, type Toaster, type ToastOptions } from './Toast.js'

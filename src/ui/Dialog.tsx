@@ -8,6 +8,8 @@ export interface DialogProps {
   open: boolean
   /** Close button, Escape or a click outside. The caller decides whether to. */
   onClose: () => void
+  /** Escape, where it means something else than closing. */
+  onEscape?: () => void
   title: string
   description?: React.ReactNode
   size?: 'sm' | 'md' | 'lg'
@@ -17,6 +19,8 @@ export interface DialogProps {
   closeOnOutsideClick?: boolean
   initialFocus?: RefObject<HTMLElement | null>
   returnFocus?: RefObject<HTMLElement | null>
+  /** Leaves the page behind undimmed, to watch it change while editing. */
+  seeThrough?: boolean
   children?: React.ReactNode
 }
 
@@ -69,7 +73,7 @@ function OpenSurface(props: SurfaceProps): React.ReactNode {
 
   useFocusScope(ref, {
     active: true,
-    onEscape: props.onClose,
+    onEscape: props.onEscape ?? props.onClose,
     initialFocus: props.initialFocus,
     returnFocus: props.returnFocus,
   })
@@ -81,6 +85,7 @@ function OpenSurface(props: SurfaceProps): React.ReactNode {
       className="ci-overlay"
       data-placement={placement}
       data-role={role}
+      data-see-through={props.seeThrough ? '' : undefined}
       // Selecting text and letting go outside is not a wish to close.
       onPointerDown={(event) => {
         pressedOutside.current = event.target === event.currentTarget

@@ -169,6 +169,8 @@ export const UI_CSS = `
 .ci-overlay[data-placement='left'] { justify-content: flex-start; padding: 0; }
 .ci-overlay[data-placement='bottom'] { align-items: flex-end; justify-content: center; padding: 0; }
 
+.ci-overlay[data-see-through] { background: transparent; }
+
 .ci-dialog {
   display: flex;
   flex-direction: column;
@@ -201,6 +203,23 @@ export const UI_CSS = `
   .ci-overlay[data-placement='center'] > .ci-dialog { max-width: none; max-height: 92dvh; border-radius: 14px 14px 0 0; animation-name: ci-slide-up; padding-bottom: env(safe-area-inset-bottom); }
   [data-role='alertdialog'] .ci-dialog-foot .ci-btn { flex: 1; }
 }
+
+[data-see-through][data-placement='bottom'] > .ci-dialog { max-height: 72dvh; }
+
+.ci-popover {
+  position: fixed;
+  z-index: 10;
+  width: min(380px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--ci-raised);
+  box-shadow: var(--ci-shadow);
+  animation: ci-fade 90ms ease;
+}
+
+.ci-popover[data-size='sm'] { width: auto; padding: 4px; border-radius: 10px; }
 
 .ci-menu {
   position: fixed;
@@ -528,7 +547,7 @@ input[type='date'].ci-input { max-width: 200px; }
 }
 
 @media (forced-colors: active) {
-  .ci-switch, .ci-toast, .ci-menu, .ci-dialog { border: 1px solid CanvasText; }
+  .ci-switch, .ci-toast, .ci-menu, .ci-dialog, .ci-popover { border: 1px solid CanvasText; }
   .ci-switch::before { background: CanvasText; }
 }
 `
