@@ -176,7 +176,7 @@ export async function resolveField(
 export function editorAttributes(
   resolved: ResolvedField,
   field: string,
-  kind: 'text' | 'rich' | 'image',
+  kind: 'text' | 'rich' | 'image' | 'list',
 ): Record<string, string> {
   return {
     'data-copy-field': field,
@@ -190,6 +190,18 @@ export function editorAttributes(
     ...(resolved.fallback ? { 'data-copy-fallback': resolved.fallback } : {}),
     ...(resolved.locked ? { 'data-copy-locked': 'true' } : {}),
   }
+}
+
+/**
+ * A component pointed at the wrong kind of field is the developer's mistake, so
+ * the developer gets the error. By the time a client's page is live it costs
+ * them that one spot, never the page.
+ */
+export function reportMisuse(error: CopyInkError): null {
+  if (process.env.NODE_ENV !== 'production') throw error
+
+  console.error('[copy-ink]', error.message)
+  return null
 }
 
 /** Production behaviour for a field that exists in JSX but not in YAML. */

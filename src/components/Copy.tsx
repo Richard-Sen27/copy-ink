@@ -1,10 +1,21 @@
+import { isCopyInkError } from '../core/errors.js'
 import { toText } from '../core/path-expr.js'
 import { getRuntime } from '../server/runtime.js'
 import { CTX_PROP, type FieldComponentProps } from './context.js'
 import { markKind } from './kinds.js'
-import { editorAttributes, missingFieldValue, resolveField } from './read.js'
+import { editorAttributes, missingFieldValue, reportMisuse, resolveField } from './read.js'
 
 export type CopyProps = FieldComponentProps
+
+/** Null for an image, a list or a namespace, none of which have a text form. */
+function textOf(value: unknown, field: string): string | null {
+  try {
+    return toText(value, field)
+  } catch (cause) {
+    if (isCopyInkError(cause)) return reportMisuse(cause)
+    throw cause
+  }
+}
 
 /**
  * Renders a plain string. In production it emits the text and nothing else —
@@ -28,14 +39,19 @@ async function CopyField(props: CopyProps): Promise<React.ReactNode> {
     if (resolved.missing) {
       return missingFieldValue(runtime.config.missingField, props.field, resolved.scope)
     }
-    return toText(resolved.value, props.field)
+    return textOf(resolved.value, props.field)
   }
+
+  const text = resolved.missing ? props.field : textOf(resolved.value, props.field)
+
+  // A text anchor here would let a client type over an image or a list.
+  if (text === null) return null
 
   // Editor mode: an absent field still needs something to click, so it renders
   // a labelled placeholder the editor stylesheet turns into a dashed box.
   return (
     <span {...editorAttributes(resolved, props.field, 'text')}>
-      {resolved.missing ? props.field : toText(resolved.value, props.field)}
+      {text}
     </span>
   )
 }

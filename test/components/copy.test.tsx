@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Copy } from '../../src/index.js'
 import { CopyInkError } from '../../src/core/errors.js'
 import { resetRuntime } from '../../src/server/runtime.js'
@@ -76,9 +76,35 @@ describe('<Copy> missing fields', () => {
     await expect(Copy({ field: 'nope' })).rejects.toThrow(/is missing from scope/)
   })
 
-  it('refuses to stringify a typed node', async () => {
-    createTestRuntime({ path: '/about' })
-    await expect(Copy({ field: 'aboutImg' })).rejects.toThrow(CopyInkError)
+})
+
+describe('<Copy> on a field that is not text', () => {
+  const files = { 'site/content/_index.yml': 'tags: [a, b]\nhero:\n  title: "x"\n' }
+  const cases = [
+    ['/about', 'aboutImg'],
+    ['/', 'tags'],
+    ['/', 'hero'],
+  ] as const
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it.each(cases)('tells the developer about it (%s %s)', async (path, field) => {
+    createTestRuntime({ path, files })
+    await expect(Copy({ field })).rejects.toThrow(CopyInkError)
+  })
+
+  it.each(cases)('never takes a live page down (%s %s)', async (path, field) => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    for (const editing of [false, true]) {
+      createTestRuntime({ path, files, editing })
+      expect(await Copy({ field })).toBeNull()
+    }
+    expect(log.mock.calls[0]?.[1]).toContain(field)
   })
 })
 
