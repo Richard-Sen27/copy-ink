@@ -3,8 +3,10 @@ import { buildManifest } from '../../manifest/build.js'
 import {
   analyseContent,
   analyseDeadKeys,
+  analyseImageHosts,
   analyseLocaleCollisions,
   analyseMissingKeys,
+  analyseUnreadable,
 } from '../../manifest/analyse.js'
 import type { Command, CommandResult } from './shared.js'
 import { exitCodeFor } from './shared.js'
@@ -47,8 +49,10 @@ export const check: Command = async (ctx, args): Promise<CommandResult> => {
 
   const issues: Issue[] = [
     ...ctx.warnings,
+    ...analyseUnreadable(options),
     ...analyseAmbiguousFiles(ctx),
     ...analyseContent(options),
+    ...analyseImageHosts(options),
     ...analyseLocaleCollisions(options),
     ...scanIssues,
     ...analyseMissingKeys(options),

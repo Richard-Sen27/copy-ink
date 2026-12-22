@@ -1,4 +1,4 @@
-import { analyseLocaleParity } from '../../manifest/analyse.js'
+import { analyseLocaleParity, analyseUnreadable } from '../../manifest/analyse.js'
 import type { Command, CommandResult } from './shared.js'
 import { exitCodeFor } from './shared.js'
 
@@ -11,7 +11,8 @@ export const i18n: Command = async (ctx): Promise<CommandResult> => {
     }
   }
 
-  const issues = analyseLocaleParity({ store: ctx.store, config: ctx.config })
+  const options = { store: ctx.store, config: ctx.config }
+  const issues = [...analyseUnreadable(options), ...analyseLocaleParity(options)]
 
   return {
     issues,

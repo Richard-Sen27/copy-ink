@@ -68,13 +68,20 @@ describe('analyseMissingKeys', () => {
     expect(analyseMissingKeys(options)).toHaveLength(1)
   })
 
-  it('checks only the pinned locale when one is given', () => {
+  it('checks a pinned locale, and the default one only if it falls back', () => {
     const { options } = setup(
       {},
       manifestOf([entry({ scope: '', field: 'hero.subtitle', locale: 'de' })]),
     )
+    const strict = { ...options, config: { ...config, localeFallback: 'empty' as const } }
 
-    expect(analyseMissingKeys(options)[0]).toMatchObject({ code: 'missing-key' })
+    expect(analyseMissingKeys(options)).toEqual([])
+    expect(analyseMissingKeys(strict)[0]).toMatchObject({ code: 'missing-key' })
+  })
+
+  it('does not call keys missing from a file it cannot read', () => {
+    const { options } = setup({ 'site/content/contact.yml': 'a: "x\n' }, manifestOf([entry({ scope: 'contact' })]))
+    expect(analyseMissingKeys(options)).toEqual([])
   })
 
   it('checks collection fields against the schema', () => {
@@ -126,6 +133,59 @@ describe('analyseDeadKeys', () => {
     )
 
     expect(analyseDeadKeys(options)[0]?.hint).toContain('false positive')
+  })
+})
+
+describe('analyseDeadKeys and other ways to read a key', () => {
+  const page = (body: string) => ({
+    'site/content/about/_index.yml':
+      'heroTitle: "x"\nnav:\n  home: "x"\nimg:\n  _type: image\n  src: a.png\n  alt: x\nunused: "x"\n',
+    'site/content/contact.yml': 'heroTitle: "x"\n',
+    'site/app/about/page.tsx': `import { getCopy } from 'copy-ink/server'\nimport { Copy } from 'copy-ink'\n${body}\n`,
+  })
+  const dead = (body: string, scope = 'about') =>
+    analyseDeadKeys(setup(page(body)).options)
+      .filter((issue) => issue.file?.includes(scope))
+      .map((issue) => /"([^"]+)"/.exec(issue.message)![1])
+
+  it('counts get, raw and has on a getCopy reader', () => {
+    expect(dead("const c = await getCopy({ scope: 'about' }); c.get('heroTitle'); c.raw('nav')")).toEqual([
+      'img',
+      'unused',
+    ])
+  })
+
+  it('keeps a reader to its own scope', () => {
+    expect(dead("const c = await getCopy({ scope: 'about' }); c.get('heroTitle')", 'contact')).toEqual(['heroTitle'])
+  })
+
+  it('resolves a reader with no scope to the route, and an inline one too', () => {
+    expect(dead("const c = await getCopy(); c.get('heroTitle'); (await getCopy()).get('unused')")).toEqual([
+      'nav.home',
+      'img',
+    ])
+  })
+
+  it('counts a reader it cannot place for every scope', () => {
+    expect(dead("export const f = (copy) => copy.get('heroTitle')", 'contact')).toEqual([])
+  })
+
+  it('trusts nothing as dead once a page is read whole or by a computed key', () => {
+    expect(dead('const c = await getCopy(); c.all()')).toEqual([])
+    expect(dead('const c = await getCopy(); c.get(key)')).toEqual([])
+  })
+
+  it('takes a partly computed key for what it could spell', () => {
+    expect(dead('const c = await getCopy(); c.get(`nav.${key}`)')).toEqual(['heroTitle', 'img', 'unused'])
+    expect(dead('export const f = (c) => c.get(`${key}.home`)')).toEqual(['heroTitle', 'img', 'unused'])
+  })
+
+  it('follows a reader into a helper that takes the key', () => {
+    expect(dead("const c = await getCopy(); list<Link>(c, 'nav')")).toEqual(['heroTitle', 'img', 'unused'])
+  })
+
+  it('counts a part of a typed node as a use of the node', () => {
+    expect(dead('export default () => <Copy field="img.alt" />')).not.toContain('img')
   })
 })
 
@@ -232,6 +292,7 @@ describe('generateTypes', () => {
     expect(output).toContain("locales: 'de' | 'en'")
     expect(output).toContain('readonly title: string')
     expect(output).toContain('readonly cover?: ImageNode')
+    expect(output).toContain("readonly status?: 'draft' | 'live'")
   })
 
   it('offers keys that exist in YAML even when nothing reads them yet', () => {

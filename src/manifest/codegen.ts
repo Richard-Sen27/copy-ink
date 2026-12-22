@@ -1,3 +1,4 @@
+import type { FieldSchema } from '../config/index.js'
 import type { ResolvedConfig } from '../config/resolve.js'
 import type { ContentStore } from '../content/store.js'
 import { collectFieldPaths } from '../core/path-expr.js'
@@ -6,20 +7,26 @@ import type { Manifest } from './types.js'
 
 export const TYPES_FILENAME = 'copy-ink-env.d.ts'
 
+function quote(value: string): string {
+  return `'${JSON.stringify(value).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`
+}
+
 function union(values: Iterable<string>): string {
   const sorted = [...new Set(values)].sort()
   if (sorted.length === 0) return 'never'
-  return sorted.map((value) => `'${value.replace(/'/g, "\\'")}'`).join(' | ')
+  return sorted.map(quote).join(' | ')
 }
 
-function tsTypeFor(type: string): string {
-  switch (type) {
+function tsTypeFor(schema: FieldSchema): string {
+  switch (schema.type) {
     case 'number':
       return 'number'
     case 'boolean':
       return 'boolean'
     case 'image':
       return 'ImageNode'
+    case 'select':
+      return union(schema.options.map((option) => (typeof option === 'string' ? option : option.value)))
     default:
       return 'string'
   }
@@ -73,7 +80,7 @@ export function generateTypes(options: CodegenOptions): string {
       const members = Object.entries(collection.fields)
         .map(([key, schema]) => {
           const optional = schema.required ? '' : '?'
-          return `      readonly ${key}${optional}: ${tsTypeFor(schema.type)}`
+          return `      readonly ${key}${optional}: ${tsTypeFor(schema)}`
         })
         .join('\n')
 

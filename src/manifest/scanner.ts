@@ -1,5 +1,5 @@
 import { issue, type Issue } from '../core/errors.js'
-import type { CopyComponentName, ManifestEntry, ScopeSource } from './types.js'
+import type { CopyComponentName, ManifestEntry, ManifestRead, ScopeSource } from './types.js'
 
 /**
  * A purpose-built TSX scanner.
@@ -27,6 +27,7 @@ interface ElementHead {
   readonly attributes: readonly Attribute[]
   readonly selfClosing: boolean
   readonly end: number
+  readonly start: number
   readonly line: number
   readonly column: number
 }
@@ -101,56 +102,6 @@ function skipRegex(source: string, start: number): number {
   return i
 }
 
-/** Skips a balanced `{ … }` run, honouring strings and nested braces. */
-function skipBraces(source: string, start: number): number {
-  let depth = 0
-  let i = start
-
-  while (i < source.length) {
-    const char = source[i]!
-
-    if (char === '"' || char === "'" || char === '`') {
-      i = char === '`' ? skipTemplate(source, i) : skipString(source, i)
-      continue
-    }
-
-    if (char === '/' && source[i + 1] === '/') {
-      while (i < source.length && source[i] !== '\n') i += 1
-      continue
-    }
-
-    if (char === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2)
-      i = end === -1 ? source.length : end + 2
-      continue
-    }
-
-    if (char === '{') depth += 1
-    else if (char === '}') {
-      depth -= 1
-      if (depth === 0) return i + 1
-    }
-
-    i += 1
-  }
-
-  return i
-}
-
-function skipTemplate(source: string, start: number): number {
-  let i = start + 1
-
-  while (i < source.length) {
-    const char = source[i]!
-    if (char === '\\') i += 2
-    else if (char === '`') return i + 1
-    else if (char === '$' && source[i + 1] === '{') i = skipBraces(source, i + 1)
-    else i += 1
-  }
-
-  return i
-}
-
 function positionOf(lineStarts: readonly number[], index: number): { line: number; column: number } {
   let low = 0
   let high = lineStarts.length - 1
@@ -172,150 +123,183 @@ function computeLineStarts(source: string): number[] {
   return starts
 }
 
-/** Parses `<Name.Member attr="x" …>` starting at `<`. */
-function parseElementHead(
-  source: string,
-  start: number,
-  lineStarts: readonly number[],
-): ElementHead | null {
-  let i = start + 1
-  if (!isIdentStart(source[i])) return null
-
-  let nameEnd = i
-  while (nameEnd < source.length && IDENT_PART.test(source[nameEnd]!)) nameEnd += 1
-  const name = source.slice(i, nameEnd)
-  i = nameEnd
-
-  let member: string | null = null
-  if (source[i] === '.') {
-    let memberEnd = i + 1
-    while (memberEnd < source.length && IDENT_PART.test(source[memberEnd]!)) memberEnd += 1
-    member = source.slice(i + 1, memberEnd)
-    i = memberEnd
-  }
-
-  const attributes: Attribute[] = []
-
-  while (i < source.length) {
-    while (i < source.length && /\s/.test(source[i]!)) i += 1
-
-    const char = source[i]
-    if (char === undefined) return null
-
-    if (char === '/' && source[i + 1] === '>') {
-      const { line, column } = positionOf(lineStarts, start)
-      return { name, member, attributes, selfClosing: true, end: i + 2, line, column }
-    }
-
-    if (char === '>') {
-      const { line, column } = positionOf(lineStarts, start)
-      return { name, member, attributes, selfClosing: false, end: i + 1, line, column }
-    }
-
-    if (char === '{') {
-      i = skipBraces(source, i)
-      continue
-    }
-
-    if (!isIdentStart(char)) return null
-
-    let attributeEnd = i
-    while (attributeEnd < source.length && /[A-Za-z0-9_$:.-]/.test(source[attributeEnd]!)) {
-      attributeEnd += 1
-    }
-    const attributeName = source.slice(i, attributeEnd)
-    i = attributeEnd
-
-    while (i < source.length && /\s/.test(source[i]!)) i += 1
-
-    if (source[i] !== '=') {
-      attributes.push({ name: attributeName, literal: 'true' })
-      continue
-    }
-
-    i += 1
-    while (i < source.length && /\s/.test(source[i]!)) i += 1
-
-    const valueChar = source[i]
-    if (valueChar === '"' || valueChar === "'") {
-      const end = skipString(source, i)
-      attributes.push({ name: attributeName, literal: source.slice(i + 1, end - 1) })
-      i = end
-      continue
-    }
-
-    if (valueChar === '{') {
-      const end = skipBraces(source, i)
-      const inner = source.slice(i + 1, end - 1).trim()
-      const quoted = /^(['"])(.*)\1$/s.exec(inner)
-      attributes.push({ name: attributeName, literal: quoted ? quoted[2]! : null })
-      i = end
-      continue
-    }
-
-    return null
-  }
-
-  return null
-}
-
 export interface ScanOptions {
-  /** Local name `Copy` was imported under. Defaults to `Copy`. */
-  readonly alias?: string
+  /**
+   * Local name `Copy` goes by in this file, or null when the file has no
+   * `Copy` of ours — it may well have somebody else's. Worked out from the
+   * imports when omitted.
+   */
+  readonly alias?: string | null
   /** Scope inferred from the file's route, when the file is a page. */
   readonly routeScope?: string | null
 }
 
 export interface ScanResult {
   readonly entries: ManifestEntry[]
+  readonly reads: ManifestRead[]
   readonly issues: Issue[]
 }
 
-/** Finds the local name `Copy` was imported as, or null if it was not. */
-export function findCopyAlias(source: string): string | null {
-  const pattern = /import\s*\{([^}]*)\}\s*from\s*['"]copy-ink['"]/g
+/** Where a file gets `Copy` from, and what it calls it. */
+export interface CopyImport {
+  readonly local: string
+  readonly from: string
+}
+
+/** Every named import of `Copy`, whoever it belongs to. */
+function copyImports(source: string): CopyImport[] {
+  const pattern = /import\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g
+  const out: CopyImport[] = []
 
   for (const match of source.matchAll(pattern)) {
     for (const clause of match[1]!.split(',')) {
       const parts = clause.trim().split(/\s+as\s+/)
-      if (parts[0]?.trim() === 'Copy') return (parts[1] ?? parts[0]).trim()
+      if (parts[0]?.trim() === 'Copy') {
+        out.push({ local: (parts[1] ?? parts[0]).trim(), from: match[2]! })
+      }
     }
   }
 
-  return null
+  return out
+}
+
+/** Finds the local name `Copy` was imported as, or null if it was not. */
+export function findCopyAlias(source: string): string | null {
+  return copyImports(source).find((entry) => entry.from === 'copy-ink')?.local ?? null
+}
+
+/** `../ui/copy`, `@/components`, `~/x`, `#x` — the project's own modules. */
+const PROJECT_MODULE = /^(?:\.{1,2}(?:\/|$)|@\/|~|#)/
+
+/** A module that passes copy-ink's `Copy` on, so others need not import the package. */
+export function reexportsCopy(source: string): boolean {
+  if (/export\s*(?:\{[^}]*\bCopy\b[^}]*\}|\*)\s*from\s*['"]copy-ink['"]/.test(source)) return true
+
+  const local = findCopyAlias(source)
+  return local !== null && new RegExp(`export\\s*\\{[^}]*(?<![\\w$])${local.replace(/\$/g, '\\$')}(?![\\w$])[^}]*\\}`).test(source)
+}
+
+/**
+ * The name `Copy` goes by in one file of a project, or null when it is not
+ * ours. Icon sets export a `Copy` too, and `lucide-react`'s has no `field` to
+ * complain about — so a file has to say where it got the component.
+ */
+export function resolveCopyAlias(source: string, projectReexports: boolean): string | null {
+  const direct = findCopyAlias(source)
+  if (direct || !projectReexports) return direct
+  return copyImports(source).find((entry) => PROJECT_MODULE.test(entry.from))?.local ?? null
+}
+
+/** `{ scope: 'about' }` → `about`; undefined when it cannot be known. */
+function scopeFromArguments(args: string, routeScope: string | null): string | null {
+  if (!/\bscope\b/.test(args)) return /\.\.\.|^\s*[\w$]/.test(args) ? null : routeScope
+  const literal = /\bscope\s*:\s*(['"`])([^'"`$]*)\1/.exec(args)?.[2]
+  return literal === undefined ? null : literal.replace(/^\/+|\/+$/g, '')
+}
+
+/** `${key}.heading` → `*.heading`: enough to tell which keys it could mean. */
+function fieldPattern(quote: string, text: string): string | null {
+  if (quote !== '`') return text
+  const pattern = text.replace(/\$\{[^}]*\}/g, '*')
+  return /^[*.]*$/.test(pattern) ? null : pattern
+}
+
+/**
+ * Finds what a file reads through `getCopy()` and `useCopy()`.
+ *
+ * This only ever answers "is this key used?", so it leans towards yes: a reader
+ * it cannot place — destructured, passed in, returned by a helper — counts for
+ * every scope, a key computed in part counts for all it could spell, and one
+ * computed outright counts for every field.
+ */
+export function scanReads(source: string, file: string, routeScope: string | null = null): ManifestRead[] {
+  const lineStarts = computeLineStarts(source)
+  const readers = new Map<string, Set<string | null>>()
+
+  const bindings = /(?:const|let|var)\s+([\w$]+)\s*(?::[^=]+)?=\s*await\s+getCopy\s*\(([^)]*)\)/g
+  for (const match of source.matchAll(bindings)) {
+    const scopes = readers.get(match[1]!) ?? new Set<string | null>()
+    scopes.add(scopeFromArguments(match[2]!, routeScope))
+    readers.set(match[1]!, scopes)
+  }
+
+  const out: ManifestRead[] = []
+  const add = (scopes: Iterable<string | null>, field: string | null, index: number): void => {
+    const { line, column } = positionOf(lineStarts, index)
+    for (const scope of scopes) out.push({ field, scope, file, line, column })
+  }
+
+  const calls =
+    /(?:([\w$]+)|\(\s*await\s+getCopy\s*\(([^)]*)\)\s*\))\s*\??\.\s*(get|raw|has|all)\s*(?:<[^>()]*>)?\s*\(\s*(?:(['"`])([^'"`\n]*)\4\s*[,)])?/g
+
+  for (const match of source.matchAll(calls)) {
+    const [, name, inlineArguments, method, quote, text] = match
+    const field = quote === undefined ? null : fieldPattern(quote, text!)
+    const known =
+      inlineArguments !== undefined
+        ? new Set([scopeFromArguments(inlineArguments, routeScope)])
+        : readers.get(name!)
+
+    if (method === 'all' || field === null) {
+      // `headers.get(name)` looks the same, so only a reader that is certainly
+      // ours may vouch for a whole file at once.
+      if (known) add(known, null, match.index)
+    } else {
+      add(known ?? [null], field, match.index)
+    }
+  }
+
+  // `list(copy, 'nav')` — a reader handed to a helper along with the key.
+  for (const match of source.matchAll(/[\w$>]\s*\(\s*([\w$]+)\s*,\s*(['"`])([^'"`\n]*)\2/g)) {
+    const field = fieldPattern(match[2]!, match[3]!)
+    if (field) add(readers.get(match[1]!) ?? [null], field, match.index)
+  }
+
+  return out
 }
 
 interface OpenElement {
-  readonly name: string
-  readonly member: string | null
   readonly collection: string | null
   readonly item: string | null
   readonly locale: string | null
 }
 
+/**
+ * Finds every `<Copy…>` in one file.
+ *
+ * TSX is two languages that contain each other, and an apostrophe means a
+ * string in one and an apostrophe in the other. So this follows the nesting:
+ * `expression` reads code and hands over at a tag, `element` reads a tag — its
+ * attributes, then its children — and hands back at a brace. Neither has to
+ * guess which language it is in.
+ */
 export function scanSource(source: string, file: string, options: ScanOptions = {}): ScanResult {
-  const alias = options.alias ?? findCopyAlias(source) ?? 'Copy'
+  const alias =
+    options.alias === undefined
+      ? (findCopyAlias(source) ?? (copyImports(source).length === 0 ? 'Copy' : null))
+      : options.alias
   const routeScope = options.routeScope ?? null
+  const reads = scanReads(source, file, routeScope)
+
+  if (alias === null) return { entries: [], reads, issues: [] }
 
   const lineStarts = computeLineStarts(source)
   const entries: ManifestEntry[] = []
   const issues: Issue[] = []
 
-  // Stack of enclosing Copy.Item / Copy.List elements.
-  const contexts: OpenElement[] = []
-  // Stack of every open JSX element, so children mode nests correctly.
-  const jsxStack: string[] = []
+  // A `<` that turned out to be a type parameter. Remembered so that a file
+  // full of generics is not re-read to the end from each of them.
+  const notElements = new Set<number>()
 
   const attributeOf = (head: ElementHead, name: string): Attribute | undefined =>
     head.attributes.find((attribute) => attribute.name === name)
 
-  const record = (head: ElementHead): void => {
+  const record = (head: ElementHead, context: OpenElement | null): void => {
     const member = head.member
     const component = (member ? `Copy.${member}` : 'Copy') as CopyComponentName
 
     const scopeAttribute = attributeOf(head, 'scope')
     const localeAttribute = attributeOf(head, 'locale')
-    const context = contexts[contexts.length - 1]
 
     if (member === 'Item' || member === 'List') {
       const collection = attributeOf(head, 'collection')
@@ -364,9 +348,11 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
     let scope: string | null
     let scopeSource: ScopeSource
 
-    if (scopeAttribute?.literal !== undefined && scopeAttribute.literal !== null) {
-      scope = scopeAttribute.literal.replace(/^\/+|\/+$/g, '')
-      scopeSource = 'prop'
+    if (scopeAttribute) {
+      // A scope from a variable still escapes the route and the collection; it
+      // just cannot be followed from here.
+      scope = scopeAttribute.literal?.replace(/^\/+|\/+$/g, '') ?? null
+      scopeSource = scope === null ? 'unknown' : 'prop'
     } else if (context?.collection) {
       scope = null
       scopeSource = 'collection'
@@ -383,8 +369,8 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
       field: field.literal,
       scope,
       scopeSource,
-      collection: context?.collection ?? null,
-      item: context?.item ?? null,
+      collection: scopeAttribute ? null : (context?.collection ?? null),
+      item: scopeAttribute ? null : (context?.item ?? null),
       locale: localeAttribute?.literal ?? context?.locale ?? null,
       file,
       line: head.line,
@@ -392,131 +378,196 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
     })
   }
 
-  let i = 0
-  let inJsxChildren = false
-  const expressionDepth: number[] = []
-
-  while (i < source.length) {
-    const char = source[i]!
-
-    if (!inJsxChildren) {
-      if (char === '/' && source[i + 1] === '/') {
-        while (i < source.length && source[i] !== '\n') i += 1
-        continue
-      }
-
-      if (char === '/' && source[i + 1] === '*') {
-        const end = source.indexOf('*/', i + 2)
-        i = end === -1 ? source.length : end + 2
-        continue
-      }
-
-      if (char === '"' || char === "'") {
-        i = skipString(source, i)
-        continue
-      }
-
-      if (char === '`') {
-        i = skipTemplate(source, i)
-        continue
-      }
-
-      if (char === '/' && atExpressionPosition(source, i)) {
-        i = skipRegex(source, i)
-        continue
-      }
-
-      if (char === '}' && expressionDepth.length > 0) {
-        const depth = expressionDepth[expressionDepth.length - 1]!
-        if (depth === 0) {
-          expressionDepth.pop()
-          inJsxChildren = true
-          i += 1
-          continue
-        }
-        expressionDepth[expressionDepth.length - 1] = depth - 1
-        i += 1
-        continue
-      }
-
-      if (char === '{' && expressionDepth.length > 0) {
-        expressionDepth[expressionDepth.length - 1] = expressionDepth[expressionDepth.length - 1]! + 1
-        i += 1
-        continue
-      }
-    }
-
-    if (char === '{' && inJsxChildren) {
-      inJsxChildren = false
-      expressionDepth.push(0)
-      i += 1
-      continue
-    }
-
-    if (char === '<') {
-      if (source[i + 1] === '/') {
-        let end = i + 2
-        while (end < source.length && source[end] !== '>') end += 1
-
-        const closing = source.slice(i + 2, end).trim()
-        const opened = jsxStack.pop()
-
-        if (opened !== undefined && closing === opened) {
-          const [closingName, closingMember] = closing.split('.')
-          if (closingName === alias && (closingMember === 'Item' || closingMember === 'List')) {
-            contexts.pop()
-          }
-        }
-
-        inJsxChildren = jsxStack.length > 0
-        i = end + 1
-        continue
-      }
-
-      if (source[i + 1] === '>') {
-        jsxStack.push('')
-        inJsxChildren = true
-        i += 2
-        continue
-      }
-
-      if (isIdentStart(source[i + 1]) && (inJsxChildren || atExpressionPosition(source, i))) {
-        const head = parseElementHead(source, i, lineStarts)
-
-        if (head) {
-          const isCopy = head.name === alias
-          const isKnownMember = head.member === null || COMPONENT_MEMBERS.has(head.member)
-
-          if (isCopy && isKnownMember) {
-            record(head)
-
-            if (!head.selfClosing && (head.member === 'Item' || head.member === 'List')) {
-              const collection = attributeOf(head, 'collection')
-              const item = attributeOf(head, 'item')
-              const locale = attributeOf(head, 'locale')
-              contexts.push({
-                name: head.name,
-                member: head.member,
-                collection: collection?.literal ?? null,
-                item: item?.literal ?? null,
-                locale: locale?.literal ?? null,
-              })
-            }
-          }
-
-          if (!head.selfClosing) {
-            jsxStack.push(head.member ? `${head.name}.${head.member}` : head.name)
-            inJsxChildren = true
-          }
-
-          i = head.end
-          continue
-        }
-      }
-    }
-
-    i += 1
+  const skipComment = (start: number): number => {
+    const block = source[start + 1] === '*'
+    const end = source.indexOf(block ? '*/' : '\n', start + 2)
+    return end === -1 ? source.length : end + (block ? 2 : 0)
   }
 
-  return { entries, issues }
+  const isComment = (index: number): boolean =>
+    source[index] === '/' && (source[index + 1] === '/' || source[index + 1] === '*')
+
+  const template = (start: number, context: OpenElement | null): number => {
+    let i = start + 1
+
+    while (i < source.length) {
+      const char = source[i]!
+      if (char === '\\') i += 2
+      else if (char === '`') return i + 1
+      else if (char === '$' && source[i + 1] === '{') i = expression(i + 2, context)
+      else i += 1
+    }
+
+    return i
+  }
+
+  /** Reads code up to the brace that closes it, or to the end of the file. */
+  const expression = (start: number, context: OpenElement | null): number => {
+    let depth = 0
+    let i = start
+
+    while (i < source.length) {
+      const char = source[i]!
+
+      if (isComment(i)) i = skipComment(i)
+      else if (char === '"' || char === "'") i = skipString(source, i)
+      else if (char === '`') i = template(i, context)
+      else if (char === '/' && atExpressionPosition(source, i)) i = skipRegex(source, i)
+      else if (char === '{') {
+        depth += 1
+        i += 1
+      } else if (char === '}') {
+        // At the top level a stray brace is the file's own business.
+        if (depth === 0 && start > 0) return i + 1
+        depth -= 1
+        i += 1
+      } else if (char === '<' && atExpressionPosition(source, i)) {
+        i = element(i, context) ?? i + 1
+      } else i += 1
+    }
+
+    return i
+  }
+
+  /**
+   * Reads one element from its `<` to the end of its closing tag, or returns
+   * null and forgets everything it found when this was not an element at all.
+   */
+  const element = (start: number, context: OpenElement | null): number | null => {
+    if (notElements.has(start)) return null
+
+    const found = entries.length
+    const raised = issues.length
+
+    const end = readElement(start, context)
+    if (end === null) {
+      notElements.add(start)
+      entries.length = found
+      issues.length = raised
+    }
+
+    return end
+  }
+
+  const readElement = (start: number, context: OpenElement | null): number | null => {
+    const head = openingTag(start, context)
+    if (!head) return null
+
+    let inner = context
+
+    if (head.name === alias && (head.member === null || COMPONENT_MEMBERS.has(head.member))) {
+      record(head, context)
+
+      if (head.member === 'Item' || head.member === 'List') {
+        inner = {
+          collection: attributeOf(head, 'collection')?.literal ?? null,
+          item: attributeOf(head, 'item')?.literal ?? null,
+          locale: attributeOf(head, 'locale')?.literal ?? null,
+        }
+      }
+    }
+
+    if (head.selfClosing) return head.end
+    return children(head.end, head.member ? `${head.name}.${head.member}` : head.name, inner)
+  }
+
+  /** Reads children up to and including `</name>`; null if it never comes. */
+  const children = (start: number, name: string, context: OpenElement | null): number | null => {
+    let i = start
+
+    while (i < source.length) {
+      const char = source[i]!
+
+      if (char === '{') i = expression(i + 1, context)
+      else if (char === '<' && source[i + 1] === '/') {
+        const end = source.indexOf('>', i)
+        if (end === -1 || source.slice(i + 2, end).trim() !== name) return null
+        return end + 1
+      } else if (char === '<') {
+        const end = element(i, context)
+        if (end === null) return null
+        i = end
+      } else i += 1
+    }
+
+    return null
+  }
+
+  /** Reads `<Name.Member attr="x" …>`. */
+  const openingTag = (start: number, context: OpenElement | null): ElementHead | null => {
+    let i = start + 1
+    const attributes: Attribute[] = []
+
+    const nameEnd = /^[A-Za-z_$][\w$:-]*/.exec(source.slice(i, i + 200))?.[0].length ?? 0
+    const name = source.slice(i, i + nameEnd)
+    i += nameEnd
+
+    let member: string | null = null
+    if (name !== '' && source[i] === '.') {
+      const path = /^(?:\.[\w$]+)+/.exec(source.slice(i, i + 200))?.[0] ?? '.'
+      member = path.slice(1)
+      i += path.length
+    }
+
+    const head = (selfClosing: boolean, end: number): ElementHead => ({
+      name, member, attributes, selfClosing, start, end, ...positionOf(lineStarts, start),
+    })
+
+    // `<>` is a fragment; anything else needs a name.
+    if (name === '') return source[i] === '>' ? head(false, i + 1) : null
+
+    while (i < source.length) {
+      const char = source[i]!
+
+      if (/\s/.test(char)) i += 1
+      else if (isComment(i)) i = skipComment(i)
+      else if (char === '/' && source[i + 1] === '>') return head(true, i + 2)
+      else if (char === '>') return head(false, i + 1)
+      else if (char === '{') i = expression(i + 1, context)
+      else {
+        const attribute = /^[A-Za-z_$][\w$:.-]*/.exec(source.slice(i, i + 200))?.[0]
+        // `<T extends Shape>(…) =>` is a generic function, not a tag.
+        if (!attribute || attribute === 'extends') return null
+        i += attribute.length
+
+        const equals = /^\s*=\s*/.exec(source.slice(i, i + 200))?.[0]
+        if (equals === undefined) {
+          attributes.push({ name: attribute, literal: 'true' })
+          continue
+        }
+        i += equals.length
+
+        const value = source[i]
+        let end: number | null
+        let literal: string | null = null
+
+        if (value === '"' || value === "'") {
+          // JSX strings have no escapes: a backslash is a backslash.
+          const close = source.indexOf(value, i + 1)
+          if (close === -1) return null
+          literal = source.slice(i + 1, close)
+          end = close + 1
+        } else if (value === '{') {
+          end = expression(i + 1, context)
+          literal = /^(['"`])([^'"`$\\]*)\1$/.exec(source.slice(i + 1, end - 1).trim())?.[2] ?? null
+        } else {
+          end = value === '<' ? element(i, context) : null
+        }
+
+        if (end === null) return null
+        attributes.push({ name: attribute, literal })
+        i = end
+      }
+    }
+
+    return null
+  }
+
+  // `.ts` has no JSX, but it does have `<T>value` casts that look like it.
+  if (!/\.m?ts$/.test(file)) expression(0, null)
+
+  // An element in an attribute is met before the tag it belongs to.
+  entries.sort((a, b) => a.line - b.line || a.column - b.column)
+
+  return { entries, reads, issues }
 }

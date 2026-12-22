@@ -1,67 +1,59 @@
-import { isImageNode, isRemoteSrc } from '../../core/images.js'
 import { issue, type Issue } from '../../core/errors.js'
-import { isPlainObject } from '../../core/path-expr.js'
-import { safeRead } from '../../manifest/analyse.js'
+import { collectImageNodes, isRemoteSrc } from '../../core/images.js'
+import { CONTENT_EXTENSIONS } from '../../core/paths.js'
+import { analyseUnreadable, contentFiles, readContentFile } from '../../manifest/analyse.js'
+import { listSourceFiles } from '../../manifest/build.js'
 import type { Command, CommandResult } from './shared.js'
 
-/** Every image node anywhere in a parsed document. */
-function collectImageNodes(data: unknown, out: unknown[] = []): unknown[] {
-  if (Array.isArray(data)) {
-    for (const item of data) collectImageNodes(item, out)
-    return out
+/** All text an image could be named in by its public path: content and code. */
+function mentions(ctx: Parameters<Command>[0]): string {
+  const { store, fs } = ctx
+  const out = listSourceFiles(ctx.root, fs).map((file) => fs.readFile(`${ctx.root}/${file}`))
+
+  // The whole tree, not just what the config knows about: a folder the config
+  // forgot is a reason to keep its images, not to delete them.
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdir(dir)) {
+      const path = `${dir}/${entry}`
+      if (fs.isDirectory(path)) walk(path)
+      else if (CONTENT_EXTENSIONS.some((extension) => entry.endsWith(extension))) out.push(fs.readFile(path))
+    }
   }
 
-  if (!isPlainObject(data)) return out
-
-  if (isImageNode(data)) {
-    out.push(data)
-    return out
-  }
-
-  for (const value of Object.values(data)) collectImageNodes(value, out)
-  return out
+  walk(store.contentRoot)
+  return out.join('\n')
 }
 
 /**
- * Finds files in the public mirror that no content file references.
+ * Finds files in the public mirror that nothing references.
  *
  * A relative `src` may resolve to either the current locale's mirror or the
- * default locale's, so both are counted as referenced.
+ * default locale's, so both are counted as referenced. A path from the site
+ * root can turn up anywhere — an image node, a Markdown link, a component —
+ * so for those a mention is enough.
  */
 export function findOrphans(ctx: Parameters<Command>[0]): string[] {
   const referenced = new Set<string>()
   const { store, config } = ctx
 
-  const note = (scopeMirror: string, defaultMirror: string, src: string): void => {
-    if (isRemoteSrc(src) || src.startsWith('/')) return
-    referenced.add(`${scopeMirror}/${src}`)
-    referenced.add(`${defaultMirror}/${src}`)
-  }
+  for (const file of contentFiles(ctx)) {
+    const { data } = readContentFile(store, file.path)
 
-  for (const locale of config.locales) {
-    for (const entry of store.listScopes(locale)) {
-      const content = safeRead(store, entry.scope, locale)
-      if (!content) continue
+    const mirrorIn = (locale: string): string =>
+      file.collection === null
+        ? store.mirrorFor(file.scope!, locale)
+        : store.collectionMirrorFor(file.collection, file.slug!, locale)
 
-      for (const node of collectImageNodes(content.data)) {
-        if (!isImageNode(node)) continue
-        note(store.mirrorFor(entry.scope, locale), store.mirrorFor(entry.scope, config.defaultLocale), node.src)
-      }
-    }
-
-    for (const name of Object.keys(config.collections)) {
-      for (const item of store.listCollectionItems(name, locale)) {
-        for (const node of collectImageNodes(item.data)) {
-          if (!isImageNode(node)) continue
-          note(
-            store.collectionMirrorFor(name, item.slug, locale),
-            store.collectionMirrorFor(name, item.slug, config.defaultLocale),
-            node.src,
-          )
-        }
-      }
+    for (const { src } of collectImageNodes(data)) {
+      if (isRemoteSrc(src) || src.startsWith('/')) continue
+      referenced.add(`${mirrorIn(file.locale)}/${src}`)
+      referenced.add(`${mirrorIn(config.defaultLocale)}/${src}`)
     }
   }
+
+  const text = mentions(ctx)
+  const isMentioned = (path: string): boolean =>
+    text.includes(`/${path}`) || text.includes(`/${encodeURI(path)}`)
 
   const orphans: string[] = []
 
@@ -72,7 +64,7 @@ export function findOrphans(ctx: Parameters<Command>[0]): string[] {
     for (const entry of ctx.fs.readdir(absolute).sort()) {
       const childRelative = `${publicRelativeDir}/${entry}`
       if (ctx.fs.isDirectory(store.publicPath(childRelative))) walk(childRelative)
-      else if (!referenced.has(childRelative)) orphans.push(childRelative)
+      else if (!referenced.has(childRelative) && !isMentioned(childRelative)) orphans.push(childRelative)
     }
   }
 
@@ -81,6 +73,17 @@ export function findOrphans(ctx: Parameters<Command>[0]): string[] {
 }
 
 export const prune: Command = async (ctx, args): Promise<CommandResult> => {
+  // An unreadable file cannot say which images it uses, and guessing "none"
+  // would delete them.
+  const unreadable = analyseUnreadable(ctx)
+  if (unreadable.length > 0) {
+    return {
+      issues: unreadable,
+      lines: ['Nothing was checked: some content files cannot be read, so their images would look unused.'],
+      exitCode: 1,
+    }
+  }
+
   const orphans = findOrphans(ctx)
   const shouldDelete = args.flags.has('delete') || args.flags.has('yes')
 

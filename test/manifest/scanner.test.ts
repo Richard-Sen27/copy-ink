@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findCopyAlias, scanSource } from '../../src/manifest/scanner.js'
+import { findCopyAlias, reexportsCopy, resolveCopyAlias, scanSource } from '../../src/manifest/scanner.js'
 
 const scan = (source: string, routeScope: string | null = 'contact') =>
   scanSource(source, 'app/page.tsx', { routeScope })
@@ -258,5 +258,78 @@ describe('scanSource diagnostics', () => {
   it('records a locale prop', () => {
     const { entries } = scan('<Copy field="a" locale="de" />')
     expect(entries[0]?.locale).toBe('de')
+  })
+})
+
+describe('scanSource inside attributes', () => {
+  it('survives an apostrophe in JSX passed as a prop', () => {
+    const source = `
+      <Copy.List collection="posts" empty={<p>There aren't any yet</p>}>
+        {(item) => <h2><Copy field="title" /></h2>}
+      </Copy.List>
+    `
+    expect(fields(source)).toMatchObject([
+      { component: 'Copy.List', collection: 'posts' },
+      { field: 'title', collection: 'posts', scope: null },
+    ])
+  })
+
+  it('finds a field in a prop, scoped to what surrounds the element', () => {
+    const source = `
+      <Copy.List collection="posts" empty={<Copy field="nothingYet" />}>
+        {() => <Card title={<Copy field="title" />} />}
+      </Copy.List>
+    `
+    expect(fields(source)).toMatchObject([
+      { component: 'Copy.List' },
+      { field: 'nothingYet', collection: null, scope: 'contact' },
+      { field: 'title', collection: 'posts' },
+    ])
+  })
+})
+
+describe('scanSource across several components', () => {
+  it('still knows a comment for one after a map()', () => {
+    const source = `
+      export const A = () => <ul>{items.map((i) => <li>{i}</li>)}</ul>
+      /** Usage: <Copy field="old" /> */
+      // <Copy field="older" />
+      export const B = () => <Copy field="b" />
+    `
+    expect(fields(source).map((entry) => entry.field)).toEqual(['b'])
+  })
+
+  it('is not thrown by generic functions', () => {
+    const source = `
+      const a = <T extends object>(x: T) => x
+      const b = <T,>(x: T) => x
+      type F = { f: <T>(x: T) => void }
+      export const C = () => <p>Don't <Copy field="c" /></p>
+    `
+    expect(fields(source).map((entry) => entry.field)).toEqual(['c'])
+  })
+})
+
+describe('scanSource scopes it cannot follow', () => {
+  it('records no scope for one from a variable, rather than the route', () => {
+    expect(fields('<Copy field="a" scope={scope} />')[0]).toMatchObject({ scope: null, scopeSource: 'unknown' })
+  })
+})
+
+describe('resolveCopyAlias', () => {
+  const lucide = "import { Copy, Check } from 'lucide-react'"
+  const local = "import { Copy } from '@/components/copy'"
+
+  it('leaves an icon called Copy alone', () => {
+    expect(resolveCopyAlias(lucide, true)).toBeNull()
+    expect(scanSource(`${lucide}\nconst a = <Copy className="h-4" />`, 'a.tsx').issues).toEqual([])
+  })
+
+  it('follows a project module that passes Copy on', () => {
+    expect(resolveCopyAlias(local, false)).toBeNull()
+    expect(resolveCopyAlias(local, true)).toBe('Copy')
+    expect(reexportsCopy("export { Copy } from 'copy-ink'")).toBe(true)
+    expect(reexportsCopy("import { Copy as C } from 'copy-ink'\nexport { C as Copy }")).toBe(true)
+    expect(reexportsCopy("import { Copy } from 'copy-ink'\nexport default 1")).toBe(false)
   })
 })

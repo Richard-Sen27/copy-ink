@@ -1,8 +1,8 @@
 import type { Issue } from '../core/errors.js'
 import type { ContentFs } from '../core/fs.js'
-import { scanSource } from './scanner.js'
+import { reexportsCopy, resolveCopyAlias, scanSource } from './scanner.js'
 import { detectAppDir, isDynamicSegment, routePatternForFile, routeScopeForFile } from './routes.js'
-import type { CollectionRoute, Manifest, ManifestEntry } from './types.js'
+import type { CollectionRoute, Manifest, ManifestEntry, ManifestRead } from './types.js'
 
 const SOURCE_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js', '.mts', '.mjs']
 const SKIP_DIRECTORIES = new Set([
@@ -114,22 +114,29 @@ export function buildManifest(options: BuildManifestOptions): BuildManifestResul
   const appDir = options.appDir ?? detectAppDir(root, { exists: (p) => fs.isDirectory(p) })
 
   const entries: ManifestEntry[] = []
+  const reads: ManifestRead[] = []
   const issues: Issue[] = []
   const files = listSourceFiles(root, fs)
 
-  for (const file of files) {
-    const source = fs.readFile(join(root, file))
-
+  const sources = files
+    .map((file) => ({ file, source: fs.readFile(join(root, file)) }))
     // Cheap rejection before the scanner touches the file at all.
-    if (!source.includes('copy-ink') && !/<[A-Za-z_$][\w$]*\s*\./.test(source)) {
-      if (!source.includes('<Copy')) continue
-    }
+    .filter(({ source }) => /copy-ink|\bCopy\b|\.\s*(?:get|raw|has|all)\b/.test(source))
 
-    const routeScope = appDir ? routeScopeForFile(file, { appDir }) : null
-    const result = scanSource(source, file, { routeScope })
+  const projectReexports = sources.some(({ source }) => reexportsCopy(source))
+
+  // Without either reader anywhere, every `.get('x')` belongs to someone else.
+  const usesReader = sources.some(({ source }) => /\b(?:getCopy|useCopy)\b/.test(source))
+
+  for (const { file, source } of sources) {
+    const result = scanSource(source, file, {
+      alias: resolveCopyAlias(source, projectReexports),
+      routeScope: appDir ? routeScopeForFile(file, { appDir }) : null,
+    })
 
     entries.push(...result.entries)
     issues.push(...result.issues)
+    if (usesReader) reads.push(...result.reads)
   }
 
   return {
@@ -138,6 +145,7 @@ export function buildManifest(options: BuildManifestOptions): BuildManifestResul
       generatedFrom: appDir ?? '.',
       entries,
       collectionRoutes: collectionRoutes(entries, appDir),
+      reads,
     },
     issues,
     filesScanned: files.length,

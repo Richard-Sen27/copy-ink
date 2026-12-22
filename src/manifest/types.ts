@@ -18,6 +18,17 @@ export interface ManifestEntry {
   readonly column: number
 }
 
+/** A key read through `getCopy()` or `useCopy()` rather than rendered by `<Copy>`. */
+export interface ManifestRead {
+  /** `*` stands for a computed part. Null when all of it is, or everything is read at once. */
+  readonly field: string | null
+  /** Null when the scope cannot be known without running the app. */
+  readonly scope: string | null
+  readonly file: string
+  readonly line: number
+  readonly column: number
+}
+
 /** Where one collection's items are rendered, for the editor's "Open" action. */
 export interface CollectionRoute {
   readonly collection: string
@@ -30,4 +41,6 @@ export interface Manifest {
   readonly generatedFrom: string
   readonly entries: readonly ManifestEntry[]
   readonly collectionRoutes: readonly CollectionRoute[]
+  /** Absent from a manifest written before reads were tracked. */
+  readonly reads?: readonly ManifestRead[]
 }
