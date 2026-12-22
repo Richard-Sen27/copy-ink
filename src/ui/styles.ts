@@ -276,6 +276,12 @@ export const UI_CSS = `
   pointer-events: none;
 }
 
+/* A dialog on a phone has its buttons at the bottom, and a message on top of
+   them would hide the way on. */
+@media (max-width: 560px) {
+  .ci-ui:has(.ci-overlay) .ci-toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+}
+
 .ci-toast {
   display: flex;
   align-items: center;
