@@ -15,13 +15,30 @@ export interface PageField {
   readonly label: string
   /** True for a wrapper without a box of its own, which CSS cannot outline. */
   readonly boxless: boolean
+  /** Which of the places showing it `elements` is limited to, see `spotsOf`. */
+  readonly spot?: number
 }
+
+/**
+ * The same field once for each place that shows it: a menu tends to be in the
+ * header and the footer both. Rows of one list next to each other are one place.
+ */
+export function spotsOf(field: PageField): readonly PageField[] {
+  const groups = new Map<Node | null, HTMLElement[]>()
+  for (const element of field.elements) {
+    const key = field.anchor.kind === 'list' ? element.parentElement : element
+    groups.set(key, [...(groups.get(key) ?? []), element])
+  }
+  return [...groups.values()].map((elements, spot) => ({ ...field, elements, spot }))
+}
+
+export const spotKey = (field: PageField): string => `${field.id}#${field.spot ?? 0}`
 
 export interface LayerState {
   readonly fields: ReadonlyMap<string, PageField>
   /** Fields whose published value is newer than what the site was built with. */
   readonly behind: number
-  /** The list under the pointer. */
+  /** The list under the pointer, by its `spotKey`. */
   readonly hovered: string | null
 }
 
@@ -74,6 +91,54 @@ export function rectOf(field: PageField): DOMRect | null {
   }
 
   return result && new DOMRect(result.left, result.top, result.right - result.left, result.bottom - result.top)
+}
+
+/**
+ * Where a visitor can see the field right now, or null for one tucked away, as
+ * in a closed menu. One that only has to be scrolled to is not hidden.
+ */
+export function visibleRectOf(field: PageField): { rect: DOMRect | null; scrolledAway: boolean } {
+  const hidden = { rect: null, scrolledAway: false }
+  const whole = rectOf(field)
+  const content = field.elements.map((element) => (field.boxless ? element.firstElementChild : element)).find(Boolean)
+  if (!whole) return hidden
+  // Text alone in a list, which has no element to ask.
+  const start = content ?? field.elements[0]?.parentElement
+  if (!start) return hidden
+  if (start.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return hidden
+
+  let { left, top, right, bottom } = whole
+  let scrolledAway = false
+  // Boxes without a position do not clip what is positioned past them.
+  let position = getComputedStyle(start).position
+
+  for (let box = start.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (position === 'fixed') break
+    const style = getComputedStyle(box)
+    if (style.display === 'contents' || (position === 'absolute' && style.position === 'static')) continue
+    position = style.position
+    const overflow = style.overflowX + style.overflowY
+    if (!/hidden|clip|auto|scroll/.test(overflow)) continue
+
+    const clip = box.getBoundingClientRect()
+    const next = {
+      left: Math.max(left, clip.left),
+      top: Math.max(top, clip.top),
+      right: Math.min(right, clip.right),
+      bottom: Math.min(bottom, clip.bottom),
+    }
+    if (next.right > next.left && next.bottom > next.top) {
+      ;({ left, top, right, bottom } = next)
+      continue
+    }
+    const scrolls = /auto|scroll/.test(overflow) && clip.width > 0 && clip.height > 0
+    if (!scrolls) return hidden
+    scrolledAway = true
+  }
+
+  // Beside the page, where no scrolling leads: a drawer waiting to slide in.
+  if (!scrolledAway && (right <= 0 || left >= Math.max(innerWidth, document.documentElement.clientWidth))) return hidden
+  return { rect: new DOMRect(left, top, right - left, bottom - top), scrolledAway }
 }
 
 /**
@@ -240,7 +305,8 @@ export class PageLayer {
       const dirty = session.isChanged(scope, locale, name)
       let newer = false
 
-      field.elements.forEach((element, index) => {
+      const stops = new Set(spotsOf(field).map(({ elements }) => elements[0]))
+      field.elements.forEach((element) => {
         const entry = this.entryFor(element)
         const { value, isNewer } = this.valueFor(entry, readAnchor(element)!, dirty)
         newer ||= isNewer
@@ -253,7 +319,7 @@ export class PageLayer {
         setAttribute(element, 'data-ci-dirty', dirty ? '' : null)
         setAttribute(element, 'data-ci-active', this.active === field.id ? '' : null)
         // Rows of one list are one stop, not one each.
-        this.makeReachable(element, entry, field, field.anchor.kind !== 'list' || index === 0)
+        this.makeReachable(element, entry, field, stops.has(element))
       })
       if (newer) behind += 1
     }
@@ -384,7 +450,8 @@ export class PageLayer {
   private fieldAt(target: EventTarget | null): PageField | null {
     const element = target instanceof Element ? target.closest<HTMLElement>(ANCHOR_SELECTOR) : null
     const anchor = element ? readAnchor(element) : null
-    return anchor ? (this.state.fields.get(anchorId(anchor)) ?? null) : null
+    const field = anchor ? this.state.fields.get(anchorId(anchor)) : null
+    return (field && spotsOf(field).find(({ elements }) => elements.includes(element!))) ?? null
   }
 
   private readonly onClick = (event: MouseEvent): void => {
@@ -423,7 +490,7 @@ export class PageLayer {
     if (this.mode !== 'edit' || event.pointerType === 'touch') return
     if (event.target === this.options.host) return
     const field = this.fieldAt(event.target)
-    const hovered = field?.boxless && !field.anchor.locked ? field.id : null
+    const hovered = field?.boxless && !field.anchor.locked ? spotKey(field) : null
     if (hovered !== this.state.hovered) this.update({ hovered })
   }
 

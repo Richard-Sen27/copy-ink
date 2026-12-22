@@ -200,7 +200,8 @@ export function FieldEditor(props: FieldEditorProps): React.ReactNode {
           </>
         }
       >
-        {body}
+        {/* Enter alone starts a new line in here. */}
+        <div onKeyDown={(event) => event.key === 'Enter' && (event.metaKey || event.ctrlKey) && finish()}>{body}</div>
       </Panel>
     )
   }

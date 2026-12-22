@@ -27,7 +27,7 @@ export const words = {
 
   toolbar: 'Editing tools',
   content: 'Pages and content',
-  openContent: (place: string) => `${place}. Show all pages and content`,
+  openContent: 'Show all pages and content',
   changes: (count: number) => (count === 0 ? 'No changes' : count === 1 ? '1 change' : `${count} changes`),
   status: { saved: 'saved', saving: 'saving…', unsaved: 'not saved, keep this page open' },
   review: 'Review and publish',

@@ -11,6 +11,8 @@ export const EDITOR_CSS = `
 .ci-frame[data-lit] { outline: 2px solid #2f7df6; }
 .ci-frame .ci-btn { position: absolute; bottom: calc(100% + 4px); left: 0; min-height: 28px; opacity: 0; pointer-events: none; box-shadow: var(--ci-shadow); }
 .ci-frame[data-lit] .ci-btn { opacity: 1; }
+.ci-frame[data-quiet] .ci-btn { opacity: 0; }
+.ci-frame[data-away] { opacity: 0; }
 
 .ci-bar-dock { position: fixed; z-index: 5; inset-inline: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
 .ci-bar { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 5px; border-radius: 14px; background: var(--ci-raised); box-shadow: var(--ci-shadow); pointer-events: auto; }

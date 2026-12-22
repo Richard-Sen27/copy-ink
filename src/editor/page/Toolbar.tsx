@@ -97,12 +97,13 @@ export function Toolbar(props: ToolbarProps): React.ReactNode {
     <>
       <div className="ci-bar-dock">
         <div className="ci-bar" role="region" aria-label={words.toolbar}>
-          <button type="button" className="ci-bar-place" aria-label={words.openContent(title)} onClick={props.onContent}>
+          <button type="button" className="ci-bar-place" onClick={props.onContent}>
             <Icon name="menu" />
             <span>
               <strong>{title}</strong>
               <small data-tone={signedOut || saveStatus === 'unsaved' ? 'warning' : undefined}>{status}</small>
             </span>
+            <span className="ci-sr">{words.openContent}</span>
           </button>
 
           <IconButton

@@ -4,7 +4,7 @@ import { anchorId } from './anchors.js'
 import { readMode, storeMode, type EditorMode } from './mode.js'
 import { ContentPanel, type ItemTarget } from './page/ContentPanel.js'
 import { FieldEditor } from './page/FieldEditor.js'
-import { PageLayer, rectOf, type LayerState, type OpenRequest } from './page/layer.js'
+import { PageLayer, rectOf, spotKey, spotsOf, visibleRectOf, type LayerState, type OpenRequest } from './page/layer.js'
 import { ListFrames } from './page/ListFrames.js'
 import { Toolbar } from './page/Toolbar.js'
 import { words } from './page/words.js'
@@ -120,8 +120,10 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
     if (!awaited) return
     if (arrived) {
       setAwaited(null)
-      arrived.elements[0]?.scrollIntoView({ block: 'center' })
-      setOpen({ field: arrived, control: null })
+      const spots = spotsOf(arrived)
+      const spot = spots.find((field) => visibleRectOf(field).rect) ?? spots[0]!
+      spot.elements[0]?.scrollIntoView({ block: 'center' })
+      setOpen({ field: spot, control: null })
       return
     }
 
@@ -176,8 +178,9 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
     router.push(href)
   }
 
-  // Only the id is kept: React may have made new elements for the same field.
-  const current = open && (page.fields.get(open.field.id) ?? open.field)
+  // Only the id and the spot are kept: React may have made new elements.
+  const latestField = open && page.fields.get(open.field.id)
+  const current = open && ((latestField && spotsOf(latestField)[open.field.spot ?? 0]) ?? open.field)
   const lists = mode === 'edit' ? [...page.fields.values()].filter((field) => field.boxless && !field.anchor.locked) : []
 
   return (
@@ -185,7 +188,8 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
       <ListFrames
         fields={lists}
         hovered={page.hovered}
-        active={current?.id ?? null}
+        active={current ? spotKey(current) : choosing ? spotKey(choosing.field) : null}
+        quiet={Boolean(current || choosing || panel || reviewing)}
         isChanged={({ anchor }) => session.isChanged(anchor.scope, anchor.locale, anchor.field)}
         onOpen={request}
       />
@@ -200,7 +204,7 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
         onNavigate={navigate}
       />
 
-      {current ? <FieldEditor key={current.id} field={current} onClose={() => setOpen(null)} /> : null}
+      {current ? <FieldEditor key={spotKey(current)} field={current} onClose={() => setOpen(null)} /> : null}
 
       {choosing ? (
         <Popover

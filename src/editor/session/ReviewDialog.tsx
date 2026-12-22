@@ -55,8 +55,10 @@ export function ReviewDialog(props: ReviewDialogProps): React.ReactNode {
   }, [props.open, locales, loadIndex])
 
   useEffect(() => {
-    if (!props.open) setProblem(null)
-  }, [props.open])
+    if (!props.open) return setProblem(null)
+    // Each change on the list has its own Undo, and an older one would cover them.
+    toast.clear()
+  }, [props.open, toast])
 
   const entries = changes.map((change) => {
     const description = { ...session.describe(change), ...props.describe?.(change) }
@@ -84,6 +86,7 @@ export function ReviewDialog(props: ReviewDialogProps): React.ReactNode {
       return
     }
 
+    toast.clear()
     toast.show({ message: outcome.live === 'now' ? text.publishedNow : text.publishedLater, tone: 'success' })
     props.onPublished?.()
     props.onClose()

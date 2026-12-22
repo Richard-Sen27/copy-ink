@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PageLayer, type OpenRequest } from '../../src/editor/page/layer.js'
+import { PageLayer, visibleRectOf, type OpenRequest, type PageField } from '../../src/editor/page/layer.js'
 import type { EditorSession } from '../../src/editor/session/index.js'
 import type { FieldValue } from '../../src/core/fields.js'
 import { openSession } from '../helpers/session.js'
@@ -105,6 +105,24 @@ describe('PageLayer', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('tells the places apart that show the same field', async () => {
+    document.body.insertAdjacentHTML('beforeend', `<footer><span ${anchor('hero.title', 'text')}>Hello world</span></footer>`)
+    await frame()
+    const copy = document.querySelector<HTMLElement>('footer span')!
+    expect(copy.tabIndex).toBe(0)
+    copy.click()
+    expect(onOpen.mock.lastCall?.[0].field.elements).toEqual([copy])
+
+    // Rows of one table are one list, and one stop.
+    document.body.insertAdjacentHTML('beforeend', `<table><tbody>
+      <tr ${anchor('steps', 'list')}><td>1</td></tr><tr ${anchor('steps', 'list')}><td>2</td></tr></tbody></table>`)
+    await frame()
+    const rows = [...document.querySelectorAll('tr')]
+    expect(rows.map((row) => row.hasAttribute('tabindex'))).toEqual([true, false])
+    rows[1]!.click()
+    expect(onOpen.mock.lastCall?.[0].field.elements).toEqual(rows)
+  })
+
   it('makes fields reachable and openable by keyboard while editing', async () => {
     expect(find('hero.title')).toMatchObject({ tabIndex: 0 })
     expect(find('hero.title').getAttribute('aria-label')).toBe('Edit Headline: Hello world')
@@ -123,7 +141,41 @@ describe('PageLayer', () => {
     await frame()
 
     expect(find('hero.title').textContent).toBe('Hello world')
-    expect(document.querySelector('#rich [data-ci-preview]')?.innerHTML).toContain('<strong>bold</strong>')
+    // The renderer is only fetched once there is something to render.
+    await vi.waitFor(() =>
+      expect(document.querySelector('#rich [data-ci-preview]')?.innerHTML).toContain('<strong>bold</strong>'),
+    )
     expect(layer.getState().behind).toBe(2)
+  })
+})
+
+describe('visibleRectOf', () => {
+  const box = (selector: string, left: number, top: number, width: number, height: number): void => {
+    document.querySelector(selector)!.getBoundingClientRect = () => new DOMRect(left, top, width, height)
+  }
+  const look = (style: string) => {
+    document.body.innerHTML = `<nav><a>Home</a></nav>`
+    document.querySelector('nav')!.style.overflowX = style
+    box('a', 20, 20, 100, 30)
+    return () => visibleRectOf({ elements: [document.querySelector('a')!], boxless: false } as unknown as PageField)
+  }
+
+  it('is null for what a closed menu hides, but not for what a visitor can scroll to', () => {
+    const plain = look('')
+    expect(plain().rect).toMatchObject({ left: 20, width: 100 })
+
+    const collapsed = look('hidden')
+    box('nav', 0, 0, 400, 0)
+    expect(collapsed()).toEqual({ rect: null, scrolledAway: false })
+    box('nav', 0, 0, 60, 400)
+    expect(collapsed().rect).toMatchObject({ left: 20, width: 40 })
+
+    const scroller = look('auto')
+    box('nav', 0, 100, 400, 100)
+    expect(scroller()).toMatchObject({ rect: { top: 20 }, scrolledAway: true })
+
+    const aside = look('')
+    box('a', 5000, 20, 100, 30)
+    expect(aside().rect).toBeNull()
   })
 })
