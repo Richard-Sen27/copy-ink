@@ -62,10 +62,19 @@ describe('validateContentKeys', () => {
   })
 
   it('flags a meta conflict when autoMetadata is on', () => {
-    const issues = validateContentKeys({ meta: { title: 'x' } }, { autoMetadata: true, file: 'a.yml' })
+    const issues = validateContentKeys(
+      { meta: { title: 'x', openGraph: {}, heroTitle: 'mine' } },
+      { autoMetadata: true, file: 'a.yml' },
+    )
     expect(issues).toHaveLength(1)
     expect(issues[0]?.code).toBe('meta-conflict')
+    expect(issues[0]?.message).toContain('meta.heroTitle')
     expect(issues[0]?.file).toBe('a.yml')
+  })
+
+  it('accepts the documented meta block with autoMetadata on', () => {
+    expect(validateContentKeys({ meta: { title: 'x', description: 'y' } }, { autoMetadata: true })).toEqual([])
+    expect(validateContentKeys({ meta: 'x' }, { autoMetadata: true })[0]?.code).toBe('meta-conflict')
   })
 
   it('does not descend into meta', () => {

@@ -3,6 +3,20 @@ import { issue, type Issue } from './errors.js'
 /** Reserved at the top level of every content file, regardless of `autoMetadata`. */
 export const RESERVED_ROOT_KEYS = new Set(['meta'])
 
+/**
+ * What a `meta:` block may hold: the parts of Next's `Metadata` that can be
+ * written in YAML. `getMetadata` reads exactly this list and `check` accepts
+ * exactly this list, so the two cannot disagree about what a key means.
+ */
+export const META_KEYS = [
+  'title', 'description', 'keywords', 'applicationName', 'authors', 'creator', 'publisher',
+  'category', 'classification', 'referrer', 'robots', 'alternates', 'openGraph', 'twitter',
+  'facebook', 'pinterest', 'icons', 'manifest', 'verification', 'appleWebApp', 'appLinks',
+  'itunes', 'formatDetection', 'abstract', 'archives', 'assets', 'bookmarks', 'generator', 'other',
+] as const
+
+const KNOWN_META_KEYS = new Set<string>(META_KEYS)
+
 /** Underscore-prefixed keys copy-ink assigns meaning to inside a mapping. */
 export const KNOWN_UNDERSCORE_KEYS = new Set(['_type', '_draft', '_order', '_locked'])
 
@@ -24,10 +38,24 @@ interface ValidateOptions {
   /** File the data came from, attached to every issue for CLI output. */
   readonly file?: string
   /**
-   * `autoMetadata` being on turns a dev-authored `meta` field from a reserved
-   * key into an outright conflict.
+   * `autoMetadata` being on means `meta` is metadata, so anything else kept
+   * under it is a conflict.
    */
   readonly autoMetadata?: boolean
+}
+
+function metaConflicts(meta: unknown, file: string | undefined): Issue[] {
+  if (meta === null) return []
+
+  const hint = `With autoMetadata on, \`meta\` holds page metadata: ${META_KEYS.join(', ')}.`
+
+  if (typeof meta !== 'object' || Array.isArray(meta)) {
+    return [issue('error', 'meta-conflict', '"meta" is not a mapping of page metadata.', { file, hint })]
+  }
+
+  return Object.keys(meta)
+    .filter((key) => !KNOWN_META_KEYS.has(key))
+    .map((key) => issue('error', 'meta-conflict', `"meta.${key}" is not page metadata.`, { file, hint }))
 }
 
 /**
@@ -76,14 +104,7 @@ export function validateContentKeys(
     }
 
     if (atRoot && key === 'meta') {
-      if (options.autoMetadata) {
-        out.push(
-          issue('error', 'meta-conflict', `"meta" is consumed by autoMetadata in ${options.file ?? 'this file'}.`, {
-            file: options.file,
-            hint: 'With autoMetadata on, `meta` must hold title/description — not your own data.',
-          }),
-        )
-      }
+      if (options.autoMetadata) out.push(...metaConflicts(value, options.file))
       // `meta` is reserved but legal; its children are metadata, not copy keys.
       continue
     }
