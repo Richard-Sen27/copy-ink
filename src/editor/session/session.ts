@@ -614,9 +614,12 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     const order = pendingOrder(name, locale)
     if (!order || order.length === 0) return all
 
+    // Where the site puts what has no place yet, except that a new one leads.
+    const orderBy = collection && 'items' in collection ? collection.orderBy : null
     const position = (item: SessionItem): number => {
       const index = order.indexOf(item.slug)
-      return index === -1 ? -1 : index
+      if (index !== -1) return index
+      return item.state.created || orderBy ? -1 : order.length
     }
     return all.sort((a, b) => position(a) - position(b))
   }

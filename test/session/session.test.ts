@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 import type { EditorSession } from '../../src/editor/session/index.js'
+import type { StudioCollection } from '../../src/editor/types.js'
 import { createMemoryStorage } from '../../src/ui/index.js'
 import { fakeApi, openSession, picture, staleBase, studioIndex } from '../helpers/session.js'
 
@@ -127,6 +128,20 @@ describe('items', () => {
 
     session.reorder('posts', 'en', [])
     expect(session.getState().count).toBe(0)
+  })
+
+  it('puts what has no place in the order where the site will', async () => {
+    const index = studioIndex()
+    const slugsWith = async (orderBy: StudioCollection['orderBy']): Promise<string[]> => {
+      const studio = async () => ({ ...index, collections: index.collections.map((entry) => ({ ...entry, orderBy })) })
+      const session = await openSession({ api: fakeApi({ studio }) })
+      session.createItem({ collection: 'posts', locale: 'en', slug: 'new', values: {} })
+      session.reorder('posts', 'en', ['second'])
+      return session.items('posts', 'en').map((item) => item.slug)
+    }
+
+    expect(await slugsWith({ field: 'date', direction: 'desc' })).toEqual(['new', 'first', 'second'])
+    expect(await slugsWith(null)).toEqual(['new', 'second', 'first'])
   })
 })
 
