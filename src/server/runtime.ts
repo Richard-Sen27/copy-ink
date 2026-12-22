@@ -1,3 +1,4 @@
+import { mayEdit } from '../auth/types.js'
 import type { CopyInkConfig } from '../config/index.js'
 import { resolveConfig, type ResolvedConfig } from '../config/resolve.js'
 import { ContentStore } from '../content/store.js'
@@ -50,7 +51,10 @@ async function defaultRequestPath(): Promise<string | null> {
   return headers?.get(PATH_HEADER) ?? null
 }
 
-function makeDefaultEditorSession(sessions: SessionStore): () => Promise<EditorSession | null> {
+function makeDefaultEditorSession(
+  sessions: SessionStore,
+  config: ResolvedConfig,
+): () => Promise<EditorSession | null> {
   return async () => {
     try {
       const mod = await import('next/headers')
@@ -65,7 +69,10 @@ function makeDefaultEditorSession(sessions: SessionStore): () => Promise<EditorS
       const id = jar.get(SESSION_COOKIE)?.value
       if (!id) return null
 
-      return sessions.get(id)
+      // Asked again on every page: someone taken off the allowlist should lose
+      // the editor now, not whenever their session happens to run out.
+      const session = await sessions.get(id)
+      return session && mayEdit(session.user, config) ? session : null
     } catch {
       return null
     }
@@ -93,7 +100,7 @@ export function setupCopyInk(config: CopyInkConfig, options: SetupOptions): Copy
     sessions,
     fs: options.fs,
     requestPath: options.requestPath ?? defaultRequestPath,
-    editorSession: options.editorSession ?? makeDefaultEditorSession(sessions),
+    editorSession: options.editorSession ?? makeDefaultEditorSession(sessions, resolved),
   }
 
   return current

@@ -1,10 +1,9 @@
-import type { AuthProvider } from '../auth/types.js'
+import { usesLocalAuth, type AuthProvider } from '../auth/types.js'
 import { gitHubAuthFromEnv } from '../auth/github.js'
 import { LocalAuthProvider } from '../auth/local.js'
 import { GitHubBackend } from '../backend/github.js'
 import { tokenSourceFromEnv } from '../backend/github-token.js'
 import { LocalBackend } from '../backend/local.js'
-import { nodeFs } from '../core/node-fs.js'
 import type { ContentBackend } from '../backend/types.js'
 import { CopyInkError } from '../core/errors.js'
 import type { CopyInkRuntime } from './runtime.js'
@@ -34,15 +33,8 @@ export function resetServices(): void {
   cache = new WeakMap()
 }
 
-/**
- * The local backend writes to the working tree, so there is no remote to
- * authenticate against and `next dev` should need no credentials. Never in
- * production, whatever the config says.
- */
 function buildAuth(runtime: CopyInkRuntime): AuthProvider | null {
-  if (runtime.config.backend.type === 'local' && process.env.NODE_ENV !== 'production') {
-    return new LocalAuthProvider()
-  }
+  if (usesLocalAuth(runtime.config)) return new LocalAuthProvider()
 
   return gitHubAuthFromEnv()
 }
@@ -51,7 +43,7 @@ function buildBackend(runtime: CopyInkRuntime): ContentBackend {
   if (runtime.config.backend.type === 'local') {
     return new LocalBackend({
       root: runtime.store.root,
-      fs: nodeFs,
+      fs: runtime.fs,
       onWrite: () => runtime.store.invalidate(),
     })
   }

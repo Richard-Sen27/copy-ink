@@ -1,3 +1,4 @@
+import { safeReturnPath } from './return-path.js'
 import { getRuntime } from './runtime.js'
 
 export interface AdminPageProps {
@@ -17,7 +18,7 @@ export async function AdminPage(props: AdminPageProps): Promise<React.ReactNode>
   const runtime = getRuntime()
   const session = await runtime.editorSession()
   const params = (await props.searchParams) ?? {}
-  const next = typeof params.next === 'string' ? params.next : '/'
+  const next = safeReturnPath(typeof params.next === 'string' ? params.next : null)
 
   const signInHref = `${runtime.config.apiPath}/auth/signin?next=${encodeURIComponent(next)}`
 
