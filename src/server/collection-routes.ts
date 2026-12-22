@@ -1,8 +1,29 @@
 import type { ResolvedConfig } from '../config/resolve.js'
 import type { ContentFs } from '../core/fs.js'
-import type { CollectionRoute } from '../manifest/types.js'
+import type { CollectionRoute, Manifest, ManifestEntry } from '../manifest/types.js'
 
 const MANIFEST_PATH = '.copy-ink/manifest.json'
+
+/**
+ * A manifest that is missing, stale or half-written must never stop the editor
+ * from loading; navigation and labels degrade, editing does not.
+ */
+function readManifest(root: string, fs: ContentFs): Partial<Manifest> {
+  const path = root === '' ? MANIFEST_PATH : `${root}/${MANIFEST_PATH}`
+
+  try {
+    const manifest = fs.exists(path) ? (JSON.parse(fs.readFile(path)) as unknown) : null
+    return typeof manifest === 'object' && manifest !== null ? (manifest as Partial<Manifest>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Every `<Copy>` the scan found, or nothing when it never ran. */
+export function readManifestEntries(root: string, fs: ContentFs): readonly ManifestEntry[] {
+  const { entries } = readManifest(root, fs)
+  return Array.isArray(entries) ? entries : []
+}
 
 /**
  * Where each collection's items are rendered, keyed by collection name.
@@ -18,21 +39,10 @@ export function readCollectionRoutes(
   config: ResolvedConfig,
 ): Record<string, string> {
   const routes: Record<string, string> = {}
-  const path = root === '' ? MANIFEST_PATH : `${root}/${MANIFEST_PATH}`
+  const { collectionRoutes } = readManifest(root, fs)
 
-  try {
-    if (fs.exists(path)) {
-      const manifest = JSON.parse(fs.readFile(path)) as {
-        collectionRoutes?: readonly CollectionRoute[]
-      }
-
-      for (const entry of manifest.collectionRoutes ?? []) {
-        if (config.collections[entry.collection]) routes[entry.collection] = entry.pattern
-      }
-    }
-  } catch {
-    // A manifest that is missing, stale or half-written must never stop the
-    // editor from loading; navigation degrades, editing does not.
+  for (const entry of (Array.isArray(collectionRoutes) ? collectionRoutes : []) as CollectionRoute[]) {
+    if (config.collections[entry.collection]) routes[entry.collection] = entry.pattern
   }
 
   for (const collection of Object.values(config.collections)) {

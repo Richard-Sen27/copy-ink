@@ -1,12 +1,25 @@
 import { LOCAL_AUTH_ID } from '../auth/local.js'
-import { isAllowed } from '../auth/types.js'
-import { buildCommitMessage, buildFileChanges } from '../backend/apply.js'
-import { CopyInkError, isCopyInkError } from '../core/errors.js'
+import { mayEdit, withAllowedEmails } from '../auth/types.js'
+import { buildCommitMessage, buildFileChanges, commitSubject } from '../backend/apply.js'
+import type { CommitResult } from '../backend/types.js'
+import { parseSiteUrl } from '../config/resolve.js'
+import { CopyInkError, isCopyInkError, type CopyInkErrorCode } from '../core/errors.js'
 import { applyListOptions } from '../content/collections.js'
-import type { PublishRequest } from '../editor/types.js'
+import { isRecord } from '../core/fields.js'
+import type { PublishConflict, PublishRequest } from '../editor/types.js'
+import { currentContent } from './current-content.js'
+import { safeReturnPath } from './return-path.js'
 import { getServices } from './services.js'
 import { getRuntime, type CopyInkRuntime } from './runtime.js'
-import { SESSION_COOKIE, toPublicSession, type EditorSession } from './session.js'
+import { SESSION_COOKIE, toPublicSession, type CopyInkUser, type EditorSession } from './session.js'
+import { itemTranslation, scopeContent, studioIndex } from './studio.js'
+
+export { safeReturnPath } from './return-path.js'
+
+const SITE_URL_ENV = 'COPY_INK_SITE_URL'
+
+/** How often a publish looks again after losing a race for the branch. */
+const MAX_PUBLISH_ATTEMPTS = 4
 
 const STATE_COOKIE = 'copy-ink-oauth-state'
 const RETURN_COOKIE = 'copy-ink-return-to'
@@ -18,13 +31,17 @@ interface CookieDirective {
 }
 
 function json(body: unknown, status = 200, cookies: readonly CookieDirective[] = []): Response {
-  const headers = new Headers({ 'content-type': 'application/json' })
+  // Every answer here is about one signed-in person; no cache may keep it.
+  const headers = new Headers({
+    'content-type': 'application/json',
+    'cache-control': 'private, no-store',
+  })
   for (const cookie of cookies) headers.append('set-cookie', serialiseCookie(cookie))
   return new Response(JSON.stringify(body), { status, headers })
 }
 
 function redirect(location: string, cookies: readonly CookieDirective[] = []): Response {
-  const headers = new Headers({ location })
+  const headers = new Headers({ location, 'cache-control': 'private, no-store' })
   for (const cookie of cookies) headers.append('set-cookie', serialiseCookie(cookie))
   return new Response(null, { status: 302, headers })
 }
@@ -42,36 +59,72 @@ function readCookie(request: Request, name: string): string | null {
 
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=')
-    if (key === name) return decodeURIComponent(rest.join('='))
+    if (key !== name) continue
+
+    try {
+      return decodeURIComponent(rest.join('='))
+    } catch {
+      return null
+    }
   }
 
   return null
 }
 
-/** Keeps a post-sign-in redirect on this site — never an attacker's. */
-export function safeReturnPath(candidate: string | null): string {
-  if (!candidate) return '/'
-  if (!candidate.startsWith('/')) return '/'
-
-  // `//evil.com` is protocol-relative, and browsers normalise a backslash to a
-  // slash before resolving — so `/\evil.com` reaches the same host. Sign-in is
-  // exactly the moment a client would trust wherever they land.
-  const second = candidate[1]
-  if (second === '/' || second === '\\') return '/'
-
-  // A control character could split the Location header.
-  if (/[\u0000-\u001f\u007f]/.test(candidate)) return '/'
-
-  return candidate
-}
-
 function subPath(url: URL, apiPath: string): string {
-  return url.pathname.startsWith(apiPath) ? url.pathname.slice(apiPath.length) || '/' : url.pathname
+  const path = url.pathname.startsWith(apiPath) ? url.pathname.slice(apiPath.length) : url.pathname
+  // `trailingSlash: true` in next.config redirects every request to one.
+  return path.replace(/\/+$/, '') || '/'
 }
 
-/** Local dev signs itself in, so there is no identity to check against a list. */
-function allowlistFor(runtime: CopyInkRuntime): readonly string[] | null {
-  return getServices(runtime).auth?.id === LOCAL_AUTH_ID ? null : runtime.config.auth.allowlist
+/**
+ * The address a visitor uses. Behind a proxy `next start` builds `request.url`
+ * from its own hostname, so the request alone would send sign-in to localhost.
+ * Forwarded headers are not consulted: on a server reachable directly, anyone
+ * can write them.
+ */
+function siteUrl(runtime: CopyInkRuntime, url: URL): string {
+  if (runtime.config.siteUrl) return runtime.config.siteUrl
+
+  const configured = process.env[SITE_URL_ENV]
+  if (!configured) return url.origin
+
+  const parsed = parseSiteUrl(configured)
+  if (!parsed) {
+    throw new CopyInkError('CONFIG_INVALID', `${SITE_URL_ENV} is not a full address, e.g. https://example.com.`)
+  }
+  return parsed
+}
+
+/**
+ * Refuses a write another site asked for. `SameSite=Lax` already keeps the
+ * session cookie from foreign sites, but a sibling subdomain counts as the same
+ * site. Browsers always send at least one of these headers with a POST;
+ * something that sends neither is not a browser, and has no cookie to abuse.
+ */
+function assertSameOrigin(request: Request, runtime: CopyInkRuntime, url: URL): void {
+  const relation = request.headers.get('sec-fetch-site')
+  if (relation === 'same-origin') return
+
+  const origin = request.headers.get('origin')
+  if (relation === null) {
+    if (origin === null) return
+
+    // Older browsers. The host the browser addressed is as good as the
+    // configured one here: a page elsewhere cannot set either header.
+    const hosts = [
+      new URL(siteUrl(runtime, url)).host,
+      request.headers.get('x-forwarded-host'),
+      request.headers.get('host'),
+    ]
+    if (URL.canParse(origin) && hosts.includes(new URL(origin).host)) return
+  }
+
+  throw new CopyInkError('NOT_AUTHORISED', 'This request came from another site.')
+}
+
+function permitted(user: CopyInkUser, runtime: CopyInkRuntime): boolean {
+  return mayEdit(user, runtime.config, getServices(runtime).auth?.id === LOCAL_AUTH_ID)
 }
 
 async function requireSession(
@@ -85,8 +138,7 @@ async function requireSession(
     throw new CopyInkError('NOT_AUTHENTICATED', 'Sign in to continue.')
   }
 
-  const allowlist = allowlistFor(runtime)
-  if (allowlist && !isAllowed(session.user, allowlist)) {
+  if (!permitted(session.user, runtime)) {
     throw new CopyInkError('NOT_AUTHORISED', 'This account is not on the editor allowlist.')
   }
 
@@ -102,6 +154,13 @@ async function setDraftMode(enabled: boolean): Promise<void> {
   } catch {
     // Outside a Next request context there is nothing to toggle.
   }
+}
+
+const STATUS_FOR: Partial<Record<CopyInkErrorCode, number>> = {
+  NOT_AUTHENTICATED: 401,
+  NOT_AUTHORISED: 403,
+  STALE_BASE: 409,
+  BACKEND_ERROR: 502,
 }
 
 export interface CopyInkRouteHandlers {
@@ -131,6 +190,8 @@ export function createCopyInkHandler(instance?: CopyInkRuntime): CopyInkRouteHan
     const path = subPath(url, runtime.config.apiPath)
 
     try {
+      if (request.method !== 'GET') assertSameOrigin(request, runtime, url)
+
       switch (`${request.method} ${path}`) {
         case 'GET /auth/signin':
           return await signIn(request, runtime, url)
@@ -146,6 +207,8 @@ export function createCopyInkHandler(instance?: CopyInkRuntime): CopyInkRouteHan
           return await collections(request, runtime, url)
         case 'GET /sitemap':
           return await sitemap(request, runtime, url)
+        case 'GET /studio':
+          return await studio(request, runtime, url)
         case 'POST /publish':
           return await publish(request, runtime)
         default:
@@ -153,15 +216,14 @@ export function createCopyInkHandler(instance?: CopyInkRuntime): CopyInkRouteHan
       }
     } catch (cause) {
       if (isCopyInkError(cause)) {
-        const status =
-          cause.code === 'NOT_AUTHENTICATED' ? 401 : cause.code === 'NOT_AUTHORISED' ? 403 : 400
-        return json({ error: cause.message, code: cause.code }, status)
+        if (cause.code === 'BACKEND_ERROR') console.error('[copy-ink]', cause.message, cause.details)
+        return json({ error: cause.message, code: cause.code }, STATUS_FOR[cause.code] ?? 400)
       }
 
-      return json(
-        { error: cause instanceof Error ? cause.message : 'Unexpected error.', code: 'UNKNOWN' },
-        500,
-      )
+      // Whatever this is, its message was written for a developer and may name
+      // paths on the server. The log gets it; the browser does not.
+      console.error('[copy-ink]', cause)
+      return json({ error: 'Something went wrong. Try again in a moment.', code: 'UNKNOWN' }, 500)
     }
   }
 
@@ -180,7 +242,7 @@ async function signIn(request: Request, runtime: CopyInkRuntime, url: URL): Prom
 
   const state = globalThis.crypto.randomUUID()
   const returnTo = safeReturnPath(url.searchParams.get('next'))
-  const redirectUri = `${url.origin}${runtime.config.apiPath}/auth/callback`
+  const redirectUri = `${siteUrl(runtime, url)}${runtime.config.apiPath}/auth/callback`
 
   return redirect(auth.authorizeUrl({ redirectUri, state }), [
     { name: STATE_COOKIE, value: state, maxAge: 600 },
@@ -201,11 +263,11 @@ async function callback(request: Request, runtime: CopyInkRuntime, url: URL): Pr
     throw new CopyInkError('NOT_AUTHENTICATED', 'Sign-in could not be verified. Try again.')
   }
 
-  const redirectUri = `${url.origin}${runtime.config.apiPath}/auth/callback`
-  const { token, user } = await auth.exchange({ code, redirectUri })
+  const redirectUri = `${siteUrl(runtime, url)}${runtime.config.apiPath}/auth/callback`
+  const { token, user: identity } = await auth.exchange({ code, redirectUri })
+  const user = withAllowedEmails(identity, runtime.config.auth.allowlist)
 
-  const allowlist = allowlistFor(runtime)
-  if (allowlist && !isAllowed(user, allowlist)) {
+  if (!permitted(user, runtime)) {
     throw new CopyInkError(
       'NOT_AUTHORISED',
       `${user.login} is not on the editor allowlist for this site.`,
@@ -235,7 +297,8 @@ async function signOut(request: Request, runtime: CopyInkRuntime): Promise<Respo
 async function sessionInfo(request: Request, runtime: CopyInkRuntime): Promise<Response> {
   const id = readCookie(request, SESSION_COOKIE)
   const session = id ? await runtime.sessions.get(id) : null
-  return json({ session: session ? toPublicSession(session) : null })
+  const active = session && permitted(session.user, runtime) ? session : null
+  return json({ session: active ? toPublicSession(active) : null })
 }
 
 async function content(request: Request, runtime: CopyInkRuntime, url: URL): Promise<Response> {
@@ -245,14 +308,8 @@ async function content(request: Request, runtime: CopyInkRuntime, url: URL): Pro
   const locale = url.searchParams.get('locale') ?? runtime.config.defaultLocale
   runtime.store.assertLocale(locale)
 
-  const found = runtime.store.read(scope, locale)
-
-  return json({
-    scope,
-    locale,
-    exists: found !== null,
-    data: found?.data ?? {},
-  })
+  const { store } = await currentContent(runtime)
+  return json(scopeContent(store, scope, locale))
 }
 
 async function collections(request: Request, runtime: CopyInkRuntime, url: URL): Promise<Response> {
@@ -263,10 +320,11 @@ async function collections(request: Request, runtime: CopyInkRuntime, url: URL):
   if (!name) throw new CopyInkError('UNKNOWN_COLLECTION', 'A `collection` parameter is required.')
 
   runtime.store.assertLocale(locale)
-  const collection = runtime.store.collection(name)
+  const { store } = await currentContent(runtime)
+  const collection = store.collection(name)
 
   const items = applyListOptions(
-    runtime.store.listCollectionItems(name, locale),
+    store.listCollectionItemsWithFallback(name, locale),
     collection,
     { includeDrafts: true },
   )
@@ -284,6 +342,7 @@ async function collections(request: Request, runtime: CopyInkRuntime, url: URL):
       draft: item.draft,
       order: item.order,
       values: item.data,
+      ...itemTranslation(item),
     })),
   })
 }
@@ -294,48 +353,86 @@ async function sitemap(request: Request, runtime: CopyInkRuntime, url: URL): Pro
   const locale = url.searchParams.get('locale') ?? runtime.config.defaultLocale
   runtime.store.assertLocale(locale)
 
+  const { store } = await currentContent(runtime)
   return json({
     locale,
-    scopes: runtime.store.listScopes(locale).map((entry) => ({
+    scopes: store.listScopes(locale).map((entry) => ({
       scope: entry.scope,
-      path: runtime.store.toRepoPath(entry.path),
+      path: store.toRepoPath(entry.path),
     })),
   })
 }
 
+async function studio(request: Request, runtime: CopyInkRuntime, url: URL): Promise<Response> {
+  await requireSession(request, runtime)
+
+  const locale = url.searchParams.get('locale') ?? runtime.config.defaultLocale
+  runtime.store.assertLocale(locale)
+
+  return json(studioIndex(runtime, await currentContent(runtime), locale))
+}
+
+async function readPublishRequest(request: Request): Promise<PublishRequest> {
+  const body: unknown = await request.json().catch(() => null)
+  if (!isRecord(body)) throw new CopyInkError('INVALID_CHANGE', 'A publish request has to be a JSON object.')
+  return body as unknown as PublishRequest
+}
+
 async function publish(request: Request, runtime: CopyInkRuntime): Promise<Response> {
   const session = await requireSession(request, runtime)
-  const body = (await request.json()) as PublishRequest
+  const body = await readPublishRequest(request)
 
   if (!Array.isArray(body.changes) || body.changes.length === 0) {
     return json({ ok: false, error: 'Nothing to publish.', code: 'EMPTY' }, 400)
   }
 
   const { backend } = getServices(runtime)
-  const { files, summary } = buildFileChanges(body.changes, {
-    store: runtime.store,
-    config: runtime.config,
-  })
+  const { user } = session
 
-  const result = await backend.commit(
-    files,
-    body.baseSha ?? null,
-    body.message ?? buildCommitMessage({ summary, user: session.user }),
-    {
-      name: session.user.name ?? session.user.login,
-      email: session.user.email ?? `${session.user.login}@users.noreply.github.com`,
-    },
-  )
+  for (let attempt = 1; ; attempt += 1) {
+    const { store, sha, current } = await currentContent(runtime)
+    const { files, summary, conflicts } = buildFileChanges(body.changes, {
+      store,
+      config: runtime.config,
+      detectConflicts: current,
+    })
 
-  if (!result.ok) {
-    return json({ ok: false, error: result.error, code: result.code }, result.code === 'STALE_BASE' ? 409 : 502)
+    if (conflicts.length > 0) return stale('Someone else changed this in the meantime.', conflicts)
+
+    // Everything asked for is already so, for example because the same publish
+    // was sent twice.
+    if (files.length === 0) return json({ ok: true, commitSha: sha ?? body.baseSha ?? null })
+
+    const result: CommitResult = await backend.commit(
+      files,
+      current ? sha : (body.baseSha ?? null),
+      buildCommitMessage({ summary: commitSubject(body.message) ?? summary, user }),
+      {
+        name: user.name ?? user.login,
+        email: user.email ?? `${user.login}@users.noreply.github.com`,
+      },
+    )
+
+    if (result.ok) {
+      runtime.store.invalidate()
+
+      return json({
+        ok: true,
+        commitSha: result.sha,
+        ...(result.url ? { url: result.url } : {}),
+      })
+    }
+
+    if (result.code !== 'STALE_BASE') {
+      return json({ ok: false, error: result.error, code: result.code }, 502)
+    }
+
+    // Lost a race for the branch. What won may have nothing to do with these
+    // fields, so look at what is there now and decide again.
+    if (!current || attempt === MAX_PUBLISH_ATTEMPTS) return stale(result.error, [])
   }
+}
 
-  runtime.store.invalidate()
-
-  return json({
-    ok: true,
-    commitSha: result.sha,
-    ...(result.url ? { url: result.url } : {}),
-  })
+function stale(error: string, conflicts: readonly PublishConflict[]): Response {
+  return json({ ok: false, error, code: 'STALE_BASE', conflicts }, 409)
 }

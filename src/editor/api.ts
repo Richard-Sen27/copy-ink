@@ -1,4 +1,10 @@
-import type { EditorCollection, PublishRequest, PublishResult } from './types.js'
+import type {
+  EditorCollection,
+  PublishConflict,
+  PublishRequest,
+  PublishResult,
+  StudioIndex,
+} from './types.js'
 import type { PublicSession } from '../server/session.js'
 
 export interface ScopeContentResponse {
@@ -6,6 +12,8 @@ export interface ScopeContentResponse {
   readonly locale: string
   readonly data: Record<string, unknown>
   readonly exists: boolean
+  /** Dot paths in `data` that come from the default locale, not this one. */
+  readonly inherited?: readonly string[]
 }
 
 export interface CollectionItemsResponse {
@@ -16,6 +24,10 @@ export interface CollectionItemsResponse {
     readonly draft: boolean
     readonly order: number | null
     readonly values: Record<string, unknown>
+    /** False when the item exists only in the default locale so far. */
+    readonly translated?: boolean
+    /** Dot paths in `values` that come from the default locale. */
+    readonly inherited?: readonly string[]
   }>
 }
 
@@ -27,12 +39,20 @@ export interface SiteMapResponse {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | undefined
+  /** What changed underneath, when `code` is `STALE_BASE`. */
+  readonly conflicts: readonly PublishConflict[]
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    conflicts: readonly PublishConflict[] = [],
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.conflicts = conflicts
   }
 }
 
@@ -57,8 +77,17 @@ export class EditorApi {
     const body: unknown = text === '' ? {} : JSON.parse(text)
 
     if (!response.ok) {
-      const detail = body as { error?: string; code?: string }
-      throw new ApiError(response.status, detail.error ?? response.statusText, detail.code)
+      const detail = body as {
+        error?: string
+        code?: string
+        conflicts?: readonly PublishConflict[]
+      }
+      throw new ApiError(
+        response.status,
+        detail.error ?? response.statusText,
+        detail.code,
+        detail.conflicts,
+      )
     }
 
     return body as T
@@ -81,6 +110,12 @@ export class EditorApi {
   siteMap(locale: string): Promise<SiteMapResponse> {
     const query = new URLSearchParams({ locale })
     return this.request(`/sitemap?${query.toString()}`)
+  }
+
+  /** Every page and collection with its values, for the one-place overview. */
+  studio(locale: string): Promise<StudioIndex> {
+    const query = new URLSearchParams({ locale })
+    return this.request(`/studio?${query.toString()}`)
   }
 
   publish(request: PublishRequest): Promise<PublishResult> {

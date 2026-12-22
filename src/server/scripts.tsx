@@ -21,7 +21,11 @@ export async function editorBootConfig(): Promise<EditorBootConfig | null> {
 
   let baseSha: string | null = null
   try {
-    baseSha = await getServices(runtime).backend.headSha()
+    // A backend that takes snapshots compares each field against the branch when
+    // publishing, so there is no commit to pin — and no page that has to wait
+    // for a forge before it can render.
+    const { backend } = getServices(runtime)
+    if (!backend.snapshot) baseSha = await backend.headSha()
   } catch {
     // A missing backend must not stop the editor from loading; publishing will
     // surface the real problem with a message the client can act on.
