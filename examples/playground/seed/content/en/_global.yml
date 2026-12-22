@@ -1,6 +1,6 @@
 companyName: Wattgrund
 
-nav:
+menu:
   links:
     - { label: Work, href: /work }
     - { label: Courses, href: /courses }

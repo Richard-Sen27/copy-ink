@@ -35,7 +35,7 @@ export default defineConfig({
       label: 'Header and footer',
       fields: {
         companyName: { type: 'text', label: 'Name of the workshop', required: true, maxLength: 24 },
-        'nav.links': {
+        'menu.links': {
           type: 'list', label: 'Main menu', itemLabel: 'Link', min: 1, max: 6, required: true,
           description: 'More than six do not fit on a small laptop.',
           of: { fields: link },

@@ -8,7 +8,7 @@ export async function Header({ lang }: { lang: Lang }) {
   const site = await getCopy({ scope: '_global' })
   const links = (
     <ul>
-      <Copy.Each field="nav.links" scope="_global">
+      <Copy.Each field="menu.links" scope="_global">
         {(link) => <li><NavLink href={href(lang, link.href)}>{link.label}</NavLink></li>}
       </Copy.Each>
     </ul>

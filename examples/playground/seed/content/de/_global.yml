@@ -1,4 +1,4 @@
-nav:
+menu:
   links:
     - { label: Arbeiten, href: /work }
     - { label: Kurse, href: /courses }
