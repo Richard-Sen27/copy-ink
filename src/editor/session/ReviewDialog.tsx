@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FieldSchema } from '../../config/index.js'
-import { previewValue, validateValue, valuesEqual, type FieldValue } from '../../core/fields.js'
+import { labelFor, previewValue, validateValue, valuesEqual, type FieldValue } from '../../core/fields.js'
 import { isImageNode } from '../../core/images.js'
 import {
   Button,
@@ -63,6 +63,9 @@ export function ReviewDialog(props: ReviewDialogProps): React.ReactNode {
     return { change, description, error: problemWith(change, description.schema, session.collection) }
   })
   const flawed = entries.filter((entry) => entry.error !== null).length
+
+  // Only where it tells two changes apart, or is not what one would assume.
+  const languages = changes.some((change) => change.locale !== session.boot.defaultLocale)
 
   const groups = new Map<string, typeof entries>()
   for (const entry of entries) {
@@ -148,7 +151,7 @@ export function ReviewDialog(props: ReviewDialogProps): React.ReactNode {
                   <header>
                     <h3>{place}</h3>
                     {collection ? <Tag>{collection}</Tag> : null}
-                    {language ? <Tag>{language}</Tag> : null}
+                    {language && languages ? <Tag>{language}</Tag> : null}
                     {href && !props.onOpenChange ? <a href={href}>{text.show}</a> : null}
                   </header>
                   <div className="ci-review-rows">
@@ -198,7 +201,7 @@ function problemWith(
   for (const [name, field] of Object.entries(collection(change.collection, change.locale)?.fields ?? {})) {
     if (field.editable === false) continue
     const problem = validateValue(field, change.values[name])
-    if (problem) return `${field.label ?? name}: ${problem}`
+    if (problem) return `${labelFor(name, field)}: ${problem}`
   }
   return null
 }
@@ -274,7 +277,7 @@ function ChangeBody({ change, schema }: { change: Change; schema: FieldSchema | 
         <ul className="ci-changes-list">
           {filled.map(([name, value]) => (
             <li key={name}>
-              <span className="ci-quiet">{fields[name]?.label ?? name}</span>
+              <span className="ci-quiet">{labelFor(name, fields[name])}</span>
               <span>{clip(displayValue(fields[name] ?? null, value))}</span>
             </li>
           ))}
