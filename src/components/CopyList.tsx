@@ -4,7 +4,7 @@ import type { ItemData, KnownCollection, KnownLocale } from '../types/registry.j
 import { resolveLocale } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
 import { toHostItem } from '../server/visibility.js'
-import type { CopyContext } from './context.js'
+import { CTX_PROP, type CopyContext } from './context.js'
 import { injectContext } from './inject.js'
 import { markKind } from './kinds.js'
 
@@ -18,6 +18,8 @@ export interface CopyListProps<Name extends KnownCollection = KnownCollection> {
   /** Rendered when the collection has no visible items. */
   empty?: React.ReactNode
   children: (item: CollectionItem<ItemData<Name>>, index: number) => React.ReactNode
+  /** @internal */
+  [CTX_PROP]?: CopyContext
 }
 
 /**
@@ -29,7 +31,8 @@ async function CopyList<Name extends KnownCollection>(
   props: CopyListProps<Name>,
 ): Promise<React.ReactNode> {
   const runtime = getRuntime()
-  const locale = await resolveLocale(runtime, props.locale)
+  const outer = props[CTX_PROP]
+  const locale = await resolveLocale(runtime, props.locale, outer?.locale)
 
   const collection = runtime.store.collection(props.collection)
   const session = await runtime.editorSession()
@@ -46,7 +49,8 @@ async function CopyList<Name extends KnownCollection>(
     },
   )
 
-  if (items.length === 0) return props.empty ?? null
+  // There is no item for this to belong to, so it belongs to what is around it.
+  if (items.length === 0) return (outer ? injectContext(props.empty, outer) : props.empty) ?? null
 
   return items.map((item, index) => {
     const ctx: CopyContext = {

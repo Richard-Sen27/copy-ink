@@ -13,7 +13,7 @@ import type { CopyComponentName, ManifestEntry, ManifestRead, ScopeSource } from
  * attributes.
  */
 
-const COMPONENT_MEMBERS = new Set(['Item', 'List', 'Each', 'Image', 'Rich'])
+const COMPONENT_MEMBERS = new Set(['Page', 'Item', 'List', 'Each', 'Image', 'Rich'])
 
 interface Attribute {
   readonly name: string
@@ -259,6 +259,8 @@ export function scanReads(source: string, file: string, routeScope: string | nul
 }
 
 interface OpenElement {
+  /** Set by `<Copy.Page>`; null when its `scope` is not a literal. */
+  readonly page?: { readonly scope: string | null }
   readonly collection: string | null
   readonly item: string | null
   readonly locale: string | null
@@ -293,6 +295,13 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
 
   const attributeOf = (head: ElementHead, name: string): Attribute | undefined =>
     head.attributes.find((attribute) => attribute.name === name)
+
+  const scopeOf = (attribute: Attribute | undefined): string | null =>
+    attribute?.literal?.replace(/^\/+|\/+$/g, '') ?? null
+
+  const pages: ElementHead[] = []
+  /** Fields that will be looked up by route, which a file with a `<Copy.Page>` must not have. */
+  const adrift: ManifestEntry[] = []
 
   const record = (head: ElementHead, context: OpenElement | null): void => {
     const member = head.member
@@ -354,11 +363,14 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
     if (scopeAttribute) {
       // A scope from a variable still escapes the route and the collection; it
       // just cannot be followed from here.
-      scope = scopeAttribute.literal?.replace(/^\/+|\/+$/g, '') ?? null
+      scope = scopeOf(scopeAttribute)
       scopeSource = scope === null ? 'unknown' : 'prop'
     } else if (context?.collection) {
       scope = null
       scopeSource = 'collection'
+    } else if (context?.page) {
+      scope = context.page.scope
+      scopeSource = scope === null ? 'unknown' : 'prop'
     } else if (routeScope !== null) {
       scope = routeScope
       scopeSource = 'route'
@@ -367,7 +379,7 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
       scopeSource = 'unknown'
     }
 
-    entries.push({
+    const entry: ManifestEntry = {
       component,
       field: field.literal,
       scope,
@@ -378,7 +390,10 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
       file,
       line: head.line,
       column: head.column,
-    })
+    }
+
+    entries.push(entry)
+    if (!scopeAttribute && !context?.collection && !context?.page) adrift.push(entry)
   }
 
   const skipComment = (start: number): number => {
@@ -459,7 +474,15 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
     let inner = context
 
     if (head.name === alias && (head.member === null || COMPONENT_MEMBERS.has(head.member))) {
-      record(head, context)
+      if (head.member === 'Page') {
+        pages.push(head)
+        inner = {
+          page: { scope: scopeOf(attributeOf(head, 'scope')) },
+          collection: null,
+          item: null,
+          locale: attributeOf(head, 'locale')?.literal ?? context?.locale ?? null,
+        }
+      } else record(head, context)
 
       if (head.member === 'Item' || head.member === 'List') {
         inner = {
@@ -568,6 +591,20 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
 
   // `.ts` has no JSX, but it does have `<T>value` casts that look like it.
   if (!/\.m?ts$/.test(file)) expression(0, null)
+
+  if (pages.length > 0) {
+    for (const entry of adrift) {
+      if (!entries.includes(entry)) continue
+      issues.push(
+        issue('error', 'scope-not-passed', `"${entry.field}" is outside <Copy.Page> and names no scope.`, {
+          file,
+          line: entry.line,
+          column: entry.column,
+          hint: 'On a page that uses <Copy.Page> this throws when it renders. Move it inside, or add a `scope`.',
+        }),
+      )
+    }
+  }
 
   // An element in an attribute is met before the tag it belongs to.
   entries.sort((a, b) => a.line - b.line || a.column - b.column)

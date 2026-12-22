@@ -32,6 +32,6 @@ export interface FieldComponentProps {
    */
   scope?: KnownScope
   locale?: KnownLocale
-  /** @internal injected by `<Copy.Item>` / `<Copy.List>` */
+  /** @internal injected by whatever is around it */
   [CTX_PROP]?: CopyContext
 }

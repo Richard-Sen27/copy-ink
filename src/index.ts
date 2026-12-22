@@ -3,6 +3,7 @@ import CopyEach from './components/CopyEach.js'
 import CopyImage from './components/CopyImage.js'
 import CopyItem from './components/CopyItem.js'
 import CopyList from './components/CopyList.js'
+import CopyPage from './components/CopyPage.js'
 import CopyRich from './components/CopyRich.js'
 
 /**
@@ -10,6 +11,7 @@ import CopyRich from './components/CopyRich.js'
  * if the name collides with something in your codebase.
  */
 export const Copy = Object.assign(CopyField, {
+  Page: CopyPage,
   Item: CopyItem,
   List: CopyList,
   Each: CopyEach,
@@ -20,6 +22,7 @@ export const Copy = Object.assign(CopyField, {
 export { CopyInkProvider, useCopy } from './components/provider.js'
 export type { CopyAccessor, CopySnapshot } from './components/provider.js'
 
+export type { CopyPageProps } from './components/CopyPage.js'
 export type { CopyProps } from './components/Copy.js'
 export type { CopyRichProps } from './components/CopyRich.js'
 export type { CopyEachProps } from './components/CopyEach.js'

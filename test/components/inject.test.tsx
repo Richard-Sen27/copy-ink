@@ -33,19 +33,24 @@ describe('injectContext', () => {
     expect(propsOf(propsOf(h1).children)[CTX_PROP]).toBe(ctx)
   })
 
-  it('leaves a field component with an explicit scope alone', () => {
-    const tree = injectContext(<Copy field="companyName" scope="_global" />, ctx)
-    expect(propsOf(tree)[CTX_PROP]).toBeUndefined()
+  it('gives a field with an explicit scope the language, and nothing else', async () => {
+    createTestRuntime({ files: { 'site/content/de/_global.yml': 'companyName: "Acme GmbH"\n' } })
+    const tree = injectContext(<Copy field="companyName" scope="_global" />, { ...ctx, locale: 'de' })
+
+    expect(propsOf(tree)[CTX_PROP]).toMatchObject({ locale: 'de' })
+    expect(await render(tree)).toBe('Acme GmbH')
   })
 
-  it('does not descend into a nested Copy.Item, which brings its own context', () => {
+  it('gives a nested Copy.Item the context but not its children, which it looks after', () => {
     const inner = (
       <Copy.Item collection="posts" item="second">
         <Copy field="title" />
       </Copy.Item>
     )
 
-    expect(injectContext(inner, ctx)).toBe(inner)
+    const given = propsOf(injectContext(inner, ctx))
+    expect(given[CTX_PROP]).toBe(ctx)
+    expect(given.children).toBe(propsOf(inner).children)
   })
 
   it('returns primitives and nullish children untouched', () => {

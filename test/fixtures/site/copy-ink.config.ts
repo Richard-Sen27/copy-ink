@@ -3,7 +3,7 @@ import { defineConfig } from 'copy-ink/config'
 export default defineConfig({
   contentDir: 'content',
   defaultLocale: 'en',
-  locales: ['en'],
+  locales: ['en', 'de'],
   backend: { type: 'local' },
 
   pages: {

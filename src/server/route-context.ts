@@ -1,4 +1,5 @@
 import { routeToScope } from '../core/paths.js'
+import { requestLocale } from './request-defaults.js'
 import type { CopyInkRuntime } from './runtime.js'
 
 /**
@@ -16,6 +17,9 @@ export async function resolveLocale(
 ): Promise<string> {
   if (override) return override
   if (contextLocale) return contextLocale
+
+  const named = requestLocale()
+  if (named) return named
   if (runtime.config.locales.length === 1) return runtime.config.defaultLocale
 
   return (await resolveRouteContext(runtime)).locale
@@ -44,6 +48,6 @@ export async function resolveRouteContext(
 
   return {
     scope: resolved.scope,
-    locale: localeOverride ?? resolved.locale,
+    locale: localeOverride ?? requestLocale() ?? resolved.locale,
   }
 }

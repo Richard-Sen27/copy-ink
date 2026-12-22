@@ -4,10 +4,7 @@
  */
 export const COPY_KIND = Symbol.for('copy-ink.kind')
 
-export type CopyKind = 'field' | 'rich' | 'image' | 'item' | 'list' | 'each'
-
-/** Components that read a single field and therefore accept injected context. */
-const FIELD_KINDS = new Set<CopyKind>(['field', 'rich', 'image'])
+export type CopyKind = 'field' | 'rich' | 'image' | 'item' | 'list' | 'each' | 'page' | 'provider'
 
 export function markKind<T extends object>(component: T, kind: CopyKind): T {
   Object.defineProperty(component, COPY_KIND, {
@@ -23,8 +20,4 @@ export function kindOf(type: unknown): CopyKind | null {
   if (type === null) return null
   const kind = (type as Record<symbol, unknown>)[COPY_KIND]
   return typeof kind === 'string' ? (kind as CopyKind) : null
-}
-
-export function isFieldKind(kind: CopyKind | null): boolean {
-  return kind !== null && FIELD_KINDS.has(kind)
 }

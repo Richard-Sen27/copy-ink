@@ -4,7 +4,7 @@ import { collectionItemScope } from '../core/paths.js'
 import { resolveLocale } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
 import { visibleItem } from '../server/visibility.js'
-import type { CopyContext } from './context.js'
+import { CTX_PROP, type CopyContext } from './context.js'
 import { injectContext } from './inject.js'
 import { markKind } from './kinds.js'
 
@@ -16,6 +16,8 @@ export interface CopyItemProps {
   /** Renders a `_draft: true` item to visitors too. Off, only an editor sees one. */
   includeDrafts?: boolean
   children: React.ReactNode
+  /** @internal */
+  [CTX_PROP]?: CopyContext
 }
 
 /**
@@ -28,7 +30,7 @@ export interface CopyItemProps {
  */
 async function CopyItem(props: CopyItemProps): Promise<React.ReactNode> {
   const runtime = getRuntime()
-  const locale = await resolveLocale(runtime, props.locale)
+  const locale = await resolveLocale(runtime, props.locale, props[CTX_PROP]?.locale)
 
   const collection = runtime.store.collection(props.collection)
   const found = runtime.store.readCollectionItemWithFallback(props.collection, props.item, locale)

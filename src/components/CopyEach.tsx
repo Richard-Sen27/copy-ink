@@ -73,8 +73,7 @@ async function CopyEach<
     field,
     ...(scope === undefined ? {} : { scope }),
     ...(locale === undefined ? {} : { locale }),
-    // The context is still handed on to the entries when `scope` escapes it.
-    ...(ctx === undefined || scope !== undefined ? {} : { ctx }),
+    ...(ctx === undefined ? {} : { ctx }),
   })
 
   const session = await runtime.editorSession()

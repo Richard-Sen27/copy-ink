@@ -358,3 +358,34 @@ describe('<Copy.Each>', () => {
     expect(scan('<Copy.Image field={name} />').issues).toHaveLength(1)
   })
 })
+
+describe('<Copy.Page>', () => {
+  it('is the scope of the fields inside it, except a collection item\'s', () => {
+    const { entries, issues } = scan(`<Copy.Page scope="/about/" locale="de">
+      <Copy field="title" /><Copy field="name" scope="_global" />
+      <Copy.List collection="posts">{() => <Copy field="title" />}</Copy.List>
+    </Copy.Page>`)
+
+    expect(entries.map(({ field, scope, collection, locale }) => [field, scope, collection, locale])).toEqual([
+      ['title', 'about', null, 'de'],
+      ['name', '_global', null, 'de'],
+      [null, null, 'posts', null],
+      ['title', null, 'posts', null],
+    ])
+    expect(issues).toEqual([])
+  })
+
+  it('knows nothing about a computed scope', () => {
+    expect(scan('<Copy.Page scope={scope}><Copy field="title" /></Copy.Page>').entries[0]).toMatchObject({
+      scope: null,
+      scopeSource: 'unknown',
+    })
+  })
+
+  it('reports a field left outside, which would throw on the page', () => {
+    const { issues } = scan('<><Copy field="lost" /><Copy.Page scope="about"><Copy field="title" /></Copy.Page></>')
+    expect(issues.map((found) => [found.code, found.message])).toEqual([
+      ['scope-not-passed', '"lost" is outside <Copy.Page> and names no scope.'],
+    ])
+  })
+})

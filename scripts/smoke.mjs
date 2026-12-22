@@ -49,10 +49,22 @@ if (notes?.pattern !== '/notes/[slug]') {
 }
 
 const pages = join(site, '.next/server/app')
-const home = readFileSync(join(pages, 'index.html'), 'utf8')
+// React separates neighbouring texts with comments; what matters is what is read.
+const htmlOf = (name) => readFileSync(join(pages, name), 'utf8').replaceAll('<!-- -->', '')
+const home = htmlOf('index.html')
 
 if (!home.includes('Smoke test heading')) {
   fail('the home page did not render its content as plain text')
+}
+
+// Named once, the language reaches components in other files, each page keeps
+// its own while both are prerendered together, and neither turns dynamic.
+const german = htmlOf('de.html')
+if (!home.includes('<footer title="English footer">English footer</footer>')) {
+  fail('the English page lost its language on the way to a component')
+}
+if (!german.includes('Deutsche Überschrift') || !german.includes('<footer title="Deutsche Fußzeile">Deutsche Fußzeile</footer>')) {
+  fail('the German page lost its language on the way to a component')
 }
 
 // `<Copy>` emits the string and nothing else — no wrapper, no attribute.

@@ -1,12 +1,13 @@
 import { Copy } from 'copy-ink'
+import { Shared } from './shared'
 
-// Scoped, so the page prerenders — which is what the smoke check asserts on.
+// The language and scope are named, so the page prerenders — which is what the smoke check asserts on.
 export default function HomePage() {
   return (
-    <main>
-      <h1><Copy field="heroTitle" scope="" /></h1>
+    <Copy.Page scope="" locale="en">
+      <h1><Copy field="heroTitle" /></h1>
       <ul>
-        <Copy.Each field="links" scope="">
+        <Copy.Each field="links">
           {(link) => {
             // @ts-expect-error proves the entry is typed: without it `label` is `any`.
             const label: number = link.label
@@ -14,6 +15,7 @@ export default function HomePage() {
           }}
         </Copy.Each>
       </ul>
-    </main>
+      <Shared />
+    </Copy.Page>
   )
 }

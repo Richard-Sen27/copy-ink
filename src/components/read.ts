@@ -3,6 +3,7 @@ import { CopyInkError } from '../core/errors.js'
 import { isLockedBy } from '../core/fields.js'
 import { getAtPath, isMissingValue, parseFieldPath, type ContentData } from '../core/path-expr.js'
 import { normaliseScope } from '../core/paths.js'
+import { noteRouteField } from '../server/request-defaults.js'
 import { resolveLocale, resolveRouteContext } from '../server/route-context.js'
 import type { CopyInkRuntime } from '../server/runtime.js'
 import type { CopyContext } from './context.js'
@@ -53,7 +54,7 @@ function schemaFor(
  * Resolves a field to its value and the metadata the editor needs.
  *
  * The chain is fixed: an explicit `scope` wins and is always absolute, then an
- * enclosing collection context, then the current route.
+ * enclosing `<Copy.Item>`, `<Copy.List>` or `<Copy.Page>`, then the current route.
  */
 export async function resolveField(
   runtime: CopyInkRuntime,
@@ -116,7 +117,7 @@ export async function resolveField(
     })
   }
 
-  // 2. An enclosing <Copy.Item> / <Copy.List>.
+  // 2. An enclosing <Copy.Item>, <Copy.List> or <Copy.Page>.
   const ctx = request.ctx
   if (ctx) {
     const locale = request.locale ?? ctx.locale
@@ -157,6 +158,7 @@ export async function resolveField(
   }
 
   // 3. The current route, resolved server-side from the middleware header.
+  noteRouteField(request.field)
   const route = await resolveRouteContext(runtime, request.locale)
   const content = store.readWithFallback(route.scope, route.locale)
 

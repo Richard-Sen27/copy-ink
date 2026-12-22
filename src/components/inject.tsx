@@ -1,6 +1,6 @@
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { CTX_PROP, type CopyContext } from './context.js'
-import { isFieldKind, kindOf } from './kinds.js'
+import { kindOf } from './kinds.js'
 
 /**
  * An element handed over in a prop — `title={<Copy field="title" />}` — is as
@@ -32,16 +32,16 @@ function injectProps(props: Record<string, unknown>, ctx: CopyContext): Record<s
 
 /**
  * Walks a statically-known element tree and hands `CopyContext` to every
- * copy-ink field component inside it.
+ * copy-ink component inside it.
  *
  * Server Components cannot use React context, and `AsyncLocalStorage` does not
  * survive the gap between a parent returning and React rendering its children.
  * Children are, however, plain element objects at this point, so the context
  * can be attached directly.
  *
- * A field component with an explicit `scope` is skipped — `scope` is absolute
- * and always escapes collection context. `<Copy.Item>` and `<Copy.List>`
- * establish their own context, so their subtrees are left untouched.
+ * One with an explicit `scope` gets it too, for the language: `scope` is
+ * absolute and escapes the context's own. `<Copy.Item>`, `<Copy.List>` and
+ * `<Copy.Page>` establish a context, so their subtrees are left to them.
  *
  * The tree must be statically present: a `<Copy>` rendered from inside another
  * component's body is invisible here and needs an explicit `scope`.
@@ -65,19 +65,16 @@ export function injectContext(node: ReactNode, ctx: CopyContext): ReactNode {
   const element = node as ReactElement<Record<string, unknown>>
   const kind = kindOf(element.type)
 
-  // Nested collection scopes bring their own context.
-  if (kind === 'item' || kind === 'list') return node
+  if (kind !== null) {
+    // The nearest context wins, so one that is already there stays.
+    const given = element.props[CTX_PROP] === undefined
+      ? cloneElement(element, { [CTX_PROP]: ctx })
+      : element
 
-  // Takes the context whatever its own `scope`: the entries it has yet to render
-  // are part of this tree, and only it can pass the context on to them.
-  if (kind === 'each') {
-    return element.props[CTX_PROP] === undefined ? cloneElement(element, { [CTX_PROP]: ctx }) : node
-  }
-
-  if (isFieldKind(kind)) {
-    if (element.props.scope !== undefined) return node
-    if (element.props[CTX_PROP] !== undefined) return node
-    return cloneElement(element, { [CTX_PROP]: ctx })
+    // Every other component looks after what is inside it: `<Copy.Item>` has a
+    // context of its own to give, `<Copy.Each>` children that do not exist yet.
+    if (kind !== 'provider') return given
+    return cloneElement(given, undefined, injectContext(element.props.children as ReactNode, ctx))
   }
 
   const props = injectProps(element.props, ctx)
