@@ -37,7 +37,7 @@ export function fakeGitHub(initial: Record<string, string>) {
 
   push(initial)
 
-  const hooks: { beforePatch?: () => void; respond?: (method: string, path: string) => Response | null } = {}
+  const hooks: { beforePatch?: () => void; refusal?: string; respond?: (method: string, path: string) => Response | null } = {}
   const reply = (body: unknown, status = 200): Response => Response.json(body, { status })
 
   const fetchImpl = (async (input: string, init: RequestInit = {}) => {
@@ -87,7 +87,7 @@ export function fakeGitHub(initial: Record<string, string>) {
     if (method === 'PATCH') {
       hooks.beforePatch?.()
       if (commits.get(body.sha)!.parent !== head) {
-        return reply({ message: 'Update is not a fast forward' }, 422)
+        return reply({ message: hooks.refusal ?? 'Update is not a fast forward' }, 422)
       }
       head = body.sha
       return reply({})

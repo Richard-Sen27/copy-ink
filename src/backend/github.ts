@@ -201,8 +201,13 @@ export class GitHubBackend implements ContentBackend {
       .sort()
   }
 
-  /** Points the branch at a commit. False when somebody else got there first. */
-  private async moveHead(sha: string): Promise<boolean> {
+  /**
+   * Points the branch from one commit at the next. False when somebody else got
+   * there first. GitHub words that differently depending on how close the race
+   * was, and refuses for other reasons with the same status, so what decides is
+   * whether the branch has moved.
+   */
+  private async moveHead(sha: string, parent: string): Promise<boolean> {
     try {
       await this.call(`/repos/${this.repo}/git/refs/heads/${encodeURIComponent(this.branch)}`, {
         method: 'PATCH',
@@ -212,7 +217,14 @@ export class GitHubBackend implements ContentBackend {
     } catch (cause) {
       if (!(cause instanceof CopyInkError)) throw cause
 
-      if (cause.details.status === 422 && /fast.?forward/i.test(String(cause.details.detail))) return false
+      if (cause.details.status === 422 || cause.details.status === 409) {
+        if (/fast.?forward/i.test(String(cause.details.detail))) return false
+        for (const wait of [0, 500]) {
+          // The other update may be a moment from being visible.
+          await new Promise((resolve) => setTimeout(resolve, wait))
+          if ((await this.headSha()) !== parent) return false
+        }
+      }
 
       // No answer is not a no. Telling a client to publish again when the
       // commit did land would have them do it twice.
@@ -298,7 +310,7 @@ export class GitHubBackend implements ContentBackend {
         },
       )
 
-      if (!(await this.moveHead(commit.sha))) return STALE_BASE
+      if (!(await this.moveHead(commit.sha, parent))) return STALE_BASE
 
       return {
         ok: true,

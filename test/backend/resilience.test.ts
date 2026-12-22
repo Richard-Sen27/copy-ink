@@ -25,12 +25,28 @@ describe('GitHub misbehaving', () => {
     await expect(fetchGitHub(hang, 'https://x.test', {}, 10)).rejects.toThrow(/did not answer in time/)
   })
 
-  it('reports a lost race as a stale base, not as a failure', async () => {
-    const { github, backend } = setup()
-    const base = github.head()
-    github.hooks.beforePatch = () => github.push({ b: '1' })
+  // The second is what GitHub says when both updates arrive at the same moment.
+  it.each(['Update is not a fast forward', 'Reference cannot be updated'])(
+    'reports a lost race as a stale base, not as a failure: %s',
+    async (refusal) => {
+      const { github, backend } = setup()
+      const base = github.head()
+      github.hooks.refusal = refusal
+      github.hooks.beforePatch = () => github.push({ b: '1' })
 
-    expect(await backend.commit(write, base, 'm')).toMatchObject({ ok: false, code: 'STALE_BASE' })
+      expect(await backend.commit(write, base, 'm')).toMatchObject({ ok: false, code: 'STALE_BASE' })
+    },
+  )
+
+  it('reports a branch that may not be updated, rather than trying forever', async () => {
+    const { github, backend } = setup()
+    github.hooks.respond = (method) =>
+      method === 'PATCH' ? Response.json({ message: 'Reference cannot be updated' }, { status: 422 }) : null
+
+    expect(await backend.commit(write, github.head(), 'm')).toMatchObject({
+      code: 'BACKEND_ERROR',
+      error: expect.stringContaining('cannot be updated'),
+    })
   })
 
   it('counts a commit that landed though the answer got lost', async () => {
