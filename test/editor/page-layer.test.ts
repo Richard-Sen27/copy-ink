@@ -105,6 +105,37 @@ describe('PageLayer', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('reaches a field below a stretched link, but not one behind anything else', async () => {
+    const card = document.createElement('article')
+    card.innerHTML = `<a href="/post"><b>Read</b></a><time><span ${anchor('day', 'text')}>1 May</span></time><div id="cover"></div>`
+    document.body.append(card)
+    await frame()
+    const [link, date, cover] = [card.querySelector('a')!, card.querySelector<HTMLElement>('time span')!, card.querySelector('#cover')!]
+    document.elementsFromPoint = () => [link, date, card, document.body]
+
+    link.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+    expect(date.hasAttribute('data-ci-hover')).toBe(true)
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    link.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(true)
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ control: link, field: expect.objectContaining({ elements: [date] }) }))
+
+    // The rest of the card is still the link, and a backdrop is no link.
+    onOpen.mockReset()
+    document.elementsFromPoint = () => [link, card, document.body]
+    link.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+    expect(date.hasAttribute('data-ci-hover')).toBe(false)
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    document.elementsFromPoint = () => [cover, date, card, document.body]
+    cover.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(onOpen).not.toHaveBeenCalled()
+
+    // Not something other tests should find.
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint
+  })
+
   it('tells the places apart that show the same field', async () => {
     document.body.insertAdjacentHTML('beforeend', `<footer><span ${anchor('hero.title', 'text')}>Hello world</span></footer>`)
     await frame()

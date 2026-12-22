@@ -10,6 +10,7 @@ export const EDITING_ATTRIBUTE = 'data-copy-ink-editing'
 export const STATE_ATTRIBUTES = [
   'data-ci-dirty',
   'data-ci-active',
+  'data-ci-hover',
   'data-ci-placeholder',
   'data-ci-rich',
   'data-ci-removed',
@@ -34,6 +35,9 @@ ${on} [data-copy-field]:not([data-copy-locked]) {
   transition: outline-color 120ms ease !important;
 }
 
+/* Pictures tend to fill a frame that crops them, and an outline outside with it. */
+${on} img[data-copy-field]:not([data-copy-locked]) { outline-offset: -3px !important; }
+
 ${on} [data-copy-field][data-ci-dirty]:not([data-copy-locked]) { outline: 1.5px solid #c27a00 !important; }
 
 @media (hover: hover) {
@@ -41,5 +45,6 @@ ${on} [data-copy-field][data-ci-dirty]:not([data-copy-locked]) { outline: 1.5px 
 }
 
 ${on} [data-copy-field][data-ci-active]:not([data-copy-locked]),
+${on} [data-copy-field][data-ci-hover]:not([data-copy-locked]),
 ${on} [data-copy-field]:not([data-copy-locked]):focus-visible { outline: 2px solid #2f7df6 !important; }
 `

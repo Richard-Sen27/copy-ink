@@ -157,6 +157,7 @@ export class PageLayer {
   private state: LayerState = { fields: new Map(), behind: 0, hovered: null }
   private mode: EditorMode = 'view'
   private active: string | null = null
+  private covered: HTMLElement | null = null
   private frame = 0
   private following = false
 
@@ -175,6 +176,8 @@ export class PageLayer {
     window.addEventListener('click', this.onClick, true)
     window.addEventListener('keydown', this.onKeyDown, true)
     window.addEventListener('pointerover', this.onPointerOver, { capture: true, passive: true })
+    // Moving about under one stretched link is not entering anything.
+    window.addEventListener('pointermove', this.onPointerOver, { capture: true, passive: true })
     this.schedule()
   }
 
@@ -189,7 +192,10 @@ export class PageLayer {
     if (mode === this.mode) return
     this.mode = mode
     setAttribute(document.documentElement, EDITING_ATTRIBUTE, mode === 'edit' ? '' : null)
-    if (mode === 'view') this.update({ hovered: null })
+    if (mode === 'view') {
+      this.setCovered(null)
+      this.update({ hovered: null })
+    }
     this.schedule()
   }
 
@@ -215,6 +221,8 @@ export class PageLayer {
     window.removeEventListener('click', this.onClick, true)
     window.removeEventListener('keydown', this.onKeyDown, true)
     window.removeEventListener('pointerover', this.onPointerOver, { capture: true })
+    window.removeEventListener('pointermove', this.onPointerOver, { capture: true })
+    this.setCovered(null)
 
     for (const [element, entry] of this.entries) this.release(element, entry)
     this.entries.clear()
@@ -471,12 +479,26 @@ export class PageLayer {
     return (field && spotsOf(field).find(({ elements }) => elements.includes(element!))) ?? null
   }
 
+  /**
+   * What the pointer is on. Cards are often one big link: the title's, stretched
+   * over the picture and the date, which then never hear of a click. Looks below
+   * links and buttons only, so a dialog still covers what is behind it.
+   */
+  private elementUnder(event: MouseEvent): Element | null {
+    const target = event.target instanceof Element ? event.target : null
+    const control = target?.closest(CONTROLS)
+    if (!target || !control || target.closest(ANCHOR_SELECTOR)) return target
+
+    const below = document.elementsFromPoint?.(event.clientX, event.clientY).find((element) => !control.contains(element))
+    return below?.closest(ANCHOR_SELECTOR) && !below.contains(control) ? below : target
+  }
+
   private readonly onClick = (event: MouseEvent): void => {
     if (this.mode !== 'edit' || this.following || isPassThroughClick(event)) return
     const target = event.target
     if (!(target instanceof Element) || this.options.host.contains(target)) return
 
-    const field = this.fieldAt(target)
+    const field = this.fieldAt(this.elementUnder(event))
     if (!field) return
     const control = target.closest<HTMLElement>(CONTROLS)
 
@@ -506,9 +528,20 @@ export class PageLayer {
   private readonly onPointerOver = (event: PointerEvent): void => {
     if (this.mode !== 'edit' || event.pointerType === 'touch') return
     if (event.target === this.options.host) return
-    const field = this.fieldAt(event.target)
+    const under = this.elementUnder(event)
+    // The browser gives `:hover` to the link on top, and not to what is below it.
+    this.setCovered(under === event.target ? null : (under?.closest<HTMLElement>(ANCHOR_SELECTOR) ?? null))
+
+    const field = this.fieldAt(under)
     const hovered = field?.boxless && !field.anchor.locked ? spotKey(field) : null
     if (hovered !== this.state.hovered) this.update({ hovered })
+  }
+
+  private setCovered(element: HTMLElement | null): void {
+    if (element === this.covered) return
+    this.covered?.removeAttribute('data-ci-hover')
+    this.covered = element
+    element?.setAttribute('data-ci-hover', '')
   }
 
   private adoptCss(): void {

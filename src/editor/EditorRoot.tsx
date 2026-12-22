@@ -223,7 +223,7 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
                 setOpen({ field: choosing.field, control: null })
               }}
             >
-              {choosing.field.anchor.kind === 'text' ? words.editText : words.editThis(choosing.field.label)}
+              {choosing.field.anchor.kind === 'text' && !choosing.field.anchor.formatted ? words.editText : words.editThis(choosing.field.label)}
             </Button>
             <Button
               variant="ghost"
