@@ -5,6 +5,104 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking
+
+Each entry says what to do. Most sites need the first three.
+
+- **`tsconfig.json` has to include `.copy-ink/*.d.ts`.** The plain `.copy-ink` from earlier
+  versions matched nothing, so the generated types were never loaded. Change the entry and run
+  `npx copy-ink types`. With the types loaded, item values and select fields are typed for the first
+  time: casts can go, and mistakes they hid become errors.
+- **Drafts are no longer reachable by address.** `getItem` returns `null` and `<Copy.Item>`
+  renders nothing for an item with `_draft: true`, unless an editor is signed in. Call
+  `notFound()` when `getItem` returns `null`, or pass `includeDrafts`.
+- **Untranslated content falls back field by field.** Until now one translated field switched the
+  fallback off for the whole page. Lists and `getSlugs` include items that only exist in the
+  default language. Set `localeFallback: 'empty'` for the opposite, or write `""` for a single field
+  that is meant to be blank in one language.
+- **An order arranged by hand beats `orderBy` in the config.** Pass `orderBy` to `<Copy.List>` or
+  `getList` where a list should ignore it. Items without the sorted field come last in both
+  directions, and `filter` runs before sorting.
+- **`<Copy.Rich>` renders tables, and fenced code as `<pre><code>`.** Both were dropped or
+  flattened. Add styles for `table` and `pre` where rich text appears.
+- **The whole `meta` block goes to Next**, not only `title` and `description`. Remove
+  keys you kept there for something else.
+- **`has()` is `false` for an empty field.** Use `raw(field) !== undefined` to ask whether the key exists.
+- **`copy-ink check` finds more.** It fails on a file it cannot parse, where it used to skip it, and
+  follows props and `getCopy`. Expect new findings in CI. `prune` refuses to run while a
+  file is unreadable.
+- **The server validates every published value** against the schema: types, limits, options, locks
+  and image types. SVG uploads are refused. A script that posts to `/publish` can get `INVALID_VALUE`.
+- **`GET /content` returns inherited values too**, listed in `inherited`.
+- **Titles in a non-Latin script get different slugs**, and accents are spelled out. Existing items
+  keep theirs.
+- **Conflicts are found per field.** `STALE_BASE` now carries `conflicts`. A custom `ContentBackend` has to
+  handle `FileChange.from`, which marks a moved file, and should implement the optional `snapshot()`.
+  Without it, publishing compares whole branches as before.
+- **`CopyInkErrorCode` gained `INVALID_VALUE` and `SCOPE_NOT_PASSED`**, which an exhaustive
+  `switch` will notice.
+- **`/admin` opens the studio after signing in**, where it used to link back to the site. Use
+  `/admin?next=/about` to land on a page instead.
+- **`copy-ink/editor` changed.** This concerns you only if you import it yourself.
+  - `mountEditor` returns a function with a `setPathname` method. Call it after a client-side
+    navigation. It also takes `router` and `pathname` as options.
+  - `EditorRoot` takes `host`, `pathname` and `router`, and has to be inside an editing session. Use
+    `mountEditor` instead of rendering it.
+  - `Anchor` gained `fallback` and `formatted`. Code that builds anchors has to set them.
+
+### Added
+
+- **A content studio at `/admin`.** Every page as a form and every collection as a table, with search
+  across the site, filters, sorting, bulk actions, duplicating and arranging by hand.
+- **A new on-page editor.** Text and images change on the page while typing. It works by keyboard and on
+  phones.
+- **Unpublished changes survive.** They are kept in the browser across reloads, tabs and signing out, and
+  are shared between the page and the studio.
+- **A review before publishing**, with undo for each change, and a choice between both versions when
+  somebody else changed the same field.
+- **Page fields in the config.** `pages` gives them labels, limits and types.
+- **Lists**: the field type `list`, rendered with `<Copy.Each>`. `<Copy.Image node>` shows an image
+  inside an entry.
+- **Several values in a `select`** with `multiple: true`.
+- **`<Copy.Page scope locale>`** names both once for a page and keeps it static. `setCopyLocale` does
+  the same for the language in layouts and before reading content in code.
+- **`format` on `<Copy>`** turns a value into text, so dates, prices and options stay
+  clickable for editors.
+- **Option labels**: `getOptions` returns the label for a stored value, and `labels` holds one per
+  language.
+- **Renaming an item**, with its images, one language at a time.
+- **`copyInkProxy` and `createCopyInkProxy`** for `proxy.ts` in Next 16. The middleware names still
+  work.
+- **`siteUrl` and `COPY_INK_SITE_URL`** for sites behind a proxy that hides the public address.
+- **`copy-ink/rich`** exports the Markdown renderer; `isImageNode`, `isRemoteSrc` and `isAllowedHost`
+  are exported too.
+- **`GET /studio`** returns all pages, fields and items of a language.
+- **The CLI** understands `proxy.ts` and reads `.env` files.
+- **A playground**, a complete example site: `npm run playground` in the repository.
+
+### Fixed
+
+- A `before` function that rewrites or continues no longer loses the path, headers or cookies.
+- Pointing `<Copy>` at an image or a list no longer takes a live page down. Development shows the
+  error.
+- Writing into an empty parent key works, as do routes with non-Latin characters.
+- Publishing survives GitHub timeouts, rate limits and somebody else pushing at the same moment.
+- The local backend writes files atomically.
+- `migrate --locale-folders` rewrites `/content/…` image paths inside the files it moves.
+- A failed sign-in leads back to the sign-in page with an explanation, not to a page of JSON.
+
+### Security
+
+- The allowlist is checked on every request. Removing somebody takes effect with the next deployment,
+  not when their session ends.
+- Any verified email of a GitHub account counts for the allowlist, and an unverified one does not.
+- `POST` requests from other sites are refused.
+- Unexpected errors no longer reveal details to the browser.
+- All dependencies are up to date, with no known vulnerabilities at the time of writing. Tested on
+  Node 22, 24 and 26.
+
 ## [0.2.0] - 2026-08-26
 
 A security release with a breaking change to one extension point. Upgrade if you deploy

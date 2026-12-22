@@ -4,7 +4,9 @@
 
 Your client signs in on the live site, clicks the text they want to change, edits it, and hits
 Publish. That produces one git commit and triggers your normal deployment. No database, no CMS
-server, no parallel admin site.
+server.
+
+Everything can also be found and edited in one place, the content studio at `/admin`.
 
 **[Documentation →](https://Richard-Sen27.github.io/copy-ink/)**
 
@@ -31,8 +33,8 @@ hero:
 ## What makes it different
 
 **Production renders plain text with zero editor JS.** `<Copy>` emits the string and nothing
-else — no wrapper element, no class, no style, nothing to fight your CSS. The editor is a
-strictly separate mode: its bundle only loads after a client has signed in, and a visitor's page
+else — no wrapper element, no class, no style, nothing to fight your CSS. The editor is
+strictly separate: its bundle only loads after a client has signed in, and a visitor's page
 contains no trace of it. Other git-backed CMSes get close; none of them enforce that boundary as
 hard.
 
@@ -65,7 +67,7 @@ npm install copy-ink
 npx copy-ink init
 ```
 
-Scaffolds the config, the setup module, the middleware, the route handler and the sign-in page
+Scaffolds the config, the setup module, `proxy.ts`, the route handler and the admin page
 into an existing App Router project, and wires your root layout, `tsconfig` and `package.json`.
 There is no separate starter template — run `create-next-app` for a new site, then `init` inside
 it. `--dry-run` prints the plan first; nothing is overwritten without `--force`.
@@ -152,32 +154,34 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 `<CopyInkScripts />` renders **nothing at all** for a visitor. Only once a session exists does it
 render a small loader that pulls the editor in as its own lazily-imported chunk.
 
-### 4. Add the middleware
+### 4. Add the proxy
 
 ```ts
-// middleware.ts
-export { copyInkMiddleware as middleware } from 'copy-ink/middleware'
+// proxy.ts
+export { copyInkProxy as proxy } from 'copy-ink/middleware'
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 }
 ```
 
-This stamps the request pathname onto a header so Server Components can resolve the current
+On Next 15 the file is `middleware.ts` and exports `copyInkMiddleware as middleware`.
+
+It stamps the request pathname onto a header so Server Components can resolve the current
 route. `usePathname()` is deliberately not used: it is unavailable on the server and breaks with
 route groups, rewrites and locale prefixes.
 
-Already have middleware? Compose it:
+Already have one? Compose it. What `before` returns is kept, rewrites and headers included:
 
 ```ts
-import { createCopyInkMiddleware } from 'copy-ink/middleware'
+import { createCopyInkProxy } from 'copy-ink/middleware'
 
-export const middleware = createCopyInkMiddleware({
+export const proxy = createCopyInkProxy({
   before: (request) => yourOwnLogic(request),
 })
 ```
 
-### 5. Mount the route handler and the sign-in page
+### 5. Mount the route handler and the admin page
 
 ```ts
 // app/api/copy-ink/[...copyInk]/route.ts
@@ -197,6 +201,10 @@ catches it.
 // app/admin/page.tsx
 export { AdminPage as default } from 'copy-ink/admin'
 ```
+
+Signed out this is the sign-in page, signed in it is the studio. Give it [a root layout of its
+own](https://Richard-Sen27.github.io/copy-ink/docs/guides/admin) if your site's header and footer
+should stay out of it.
 
 ### 6. Wire remote image hosts
 
@@ -231,6 +239,7 @@ import { Copy } from 'copy-ink'
 <Copy field="companyName" scope="_global" />     {/* site-wide */}
 <Copy.Image field="aboutImg" />
 <Copy.Rich field="body" />
+<Copy field="price" format={(price) => `€${price}`} />
 ```
 
 `Copy` is both the single-field component and the namespace. Alias the import if the name
@@ -239,7 +248,7 @@ collides with something in your codebase.
 ### Resolution order
 
 ```
-scope (explicit, absolute)  >  enclosing Copy.Item / Copy.List  >  current route
+scope (explicit, absolute)  >  enclosing Copy.Item, Copy.List or Copy.Page  >  current route
 ```
 
 `scope` is **always absolute** and always escapes an enclosing collection context. One rule, no
@@ -258,12 +267,54 @@ pins the other half:
 | Several | explicit | — | dynamic |
 | Any | from route | — | dynamic |
 
+`<Copy.Page>` names both once for everything inside it, also in components you call from there:
+
+```tsx
+<Copy.Page scope="about" locale={lang}>
+  <h1><Copy field="heroTitle" /></h1>
+  <Team />
+</Copy.Page>
+```
+
+The language reaches `<Copy>` inside `<Team />` by itself. The scope does not, because Server
+Components have no context: a field in there needs its own `scope`, and says so with an error
+rather than showing another page's text. A layout renders beside its page, so call
+`setCopyLocale(lang)` from `copy-ink/server` in it too.
+
 This applies to the whole tree, **including the root layout** — one route-resolving `<Copy>`
 there makes every page dynamic.
 
 `<Copy.Item>` and `<Copy.List>` scope their children to the collection rather than the route, so
 a single-locale collection page prerenders with no extra props; pair it with
 `generateStaticParams` and the whole `/blog/[slug]` tree is built ahead of time.
+
+### Lists
+
+A page's fields can be declared in the config, which gives them labels, limits and more types,
+among them lists:
+
+```ts
+pages: {
+  courses: {
+    fields: {
+      dates: {
+        type: 'list',
+        of: { fields: { day: { type: 'date' }, price: { type: 'number' } } },
+      },
+    },
+  },
+}
+```
+
+```tsx
+<Copy.Each field="dates" scope="courses">
+  {(date) => <li>{date.day}: €{date.price}</li>}
+</Copy.Each>
+```
+
+A `select` can hold several values with `multiple: true`, and its options can have a label per
+language, which `getOptions` reads. See [Lists and page
+fields](https://Richard-Sen27.github.io/copy-ink/docs/guides/lists-and-page-fields).
 
 ### Collections
 
@@ -285,13 +336,13 @@ a single-locale collection page prerenders with no extra props; pair it with
 </Copy.List>
 ```
 
-`<Copy.List>` also takes `filter` and an `empty` fallback.
+`<Copy.List>` also takes `filter` and an `empty` fallback. An item with `_draft: true` is in no
+list and its page renders nothing; `getItem` returns `null`, so answer with `notFound()`.
 
 > **One boundary worth knowing.** Server Components have no React context, so `<Copy.Item>`
 > hands its context to descendants by walking the element tree it receives. That reaches through
 > host elements and through children you pass to your own components — but not into a `<Copy>`
 > that another component returns from its own body. Give that one an explicit `scope`.
-> `copy-ink check` will not silently mislead you here.
 
 ### `<Copy.Image>`
 
@@ -303,7 +354,7 @@ than throwing — an undeclared host is a config gap, not a reason to break the 
 
 The one exception to plain-text output. Content is stored as Markdown and rendered straight to
 React elements against a strict allowlist: paragraphs, bold, italic, links, lists, headings,
-blockquotes and inline code. No HTML string is ever produced, so there is no
+blockquotes, tables and code. No HTML string is ever produced, so there is no
 `dangerouslySetInnerHTML` and nothing for a sanitizer to miss. Disallowed tags are dropped and
 their text kept.
 
@@ -442,8 +493,7 @@ it and tells you to migrate:
 npx copy-ink migrate --locale-folders    # add --dry-run to preview
 ```
 
-That is a pure file move — content is never rewritten — and it moves the public image mirror
-alongside.
+That moves the files and the public image mirror, and rewrites `/content/…` image paths inside them.
 
 ## Images
 
@@ -477,53 +527,34 @@ optimizer into an open proxy anyone could use to fetch and cache images on your 
 
 ## The editor
 
-1. A visitor loads a page → server-rendered plain text, zero editor JS.
-2. The client visits `/admin` and signs in.
-3. With a session present, the editor bundle lazy-loads on subsequent page loads.
+Two places to edit, sharing the same unpublished changes. There is [a guide for the people who
+use them](https://Richard-Sen27.github.io/copy-ink/docs/guides/editor).
 
-Server components render editing anchors that cost a visitor nothing, because they only exist in
-editor mode:
+**On the page.** Outlined text and images open a small window next to them, and the page follows
+while typing. A field that is empty shows its name, so there is something to click. Preview hides the
+outlines and hands the page back to the site; ⌘-click (Ctrl elsewhere) follows a single link.
+
+**The studio at `/admin`.** Every page as a form, every collection as a table that can be
+searched, filtered, sorted and arranged by hand, and a search across the whole site.
+
+**Unpublished changes** stay in the browser, across reloads and tabs. They do not move to
+another device.
+
+**Publishing** sends everything as one commit, after a review of each change before and after.
+The server checks types, limits, locks and image hosts again.
+
+**Conflicts** are found per field. Two people can publish changes to different fields of the same
+page. If they changed the same one, the second chooses which version to keep.
+
+Both load only with a session. Server Components mark fields for them in editor mode, and only
+then:
 
 ```html
-<span data-copy-field="heroTitle" data-copy-scope="about">Hello!</span>
+<span data-copy-field="heroTitle" data-copy-scope="about" …>Hello!</span>
 ```
 
-**Editing** happens through a click-to-open popover, not `contenteditable` — which fights
-paste-with-styles, IME input, mobile keyboards and React's controlled inputs. The popover gives
-most of the perceived magic for a fraction of the bugs. True in-place editing is a v2 upgrade.
-
-A field referenced in JSX but absent from the YAML renders as nothing in production and shows a
-**labelled placeholder** in editor mode, so the client has something to click.
-
-**Edit and View.** Editing intercepts clicks, which means a link whose own text is a field cannot
-be followed. So the toolbar carries a mode switch: **View** hands the page back to the site — links,
-menus, forms all behave as a visitor's — with pending edits still applied and the toolbar still
-there. For a single link there is a shortcut: hold ⌘ (Ctrl elsewhere) and click. The mode is
-remembered for the session, so browsing does not reset at every navigation.
-
-**The floating toolbar** covers the mode switch, the current page, the locale switcher, a changeset
-badge, and Publish. The current page opens the **Content panel**: the site's pages as a tree on the
-left with the one you are on marked, the selected collection's items on the right — Open,
-hide/publish via `_draft`, reorder, delete, New item — and a filter across both. Item creation is
-driven entirely by the collection schema; slugs are generated from `slugFrom`, checked for
-uniqueness, and editable before the first save. Editing an item still happens on its page, by
-clicking the text; the panel gets you there.
-
-**Open** needs to know which route renders one item. `copy-ink types` derives it from your JSX — a
-page file naming the collection under a dynamic segment gives `/blog/[slug]` — and a collection's
-`route` key overrides it when the scan cannot tell.
-
-**Publishing.** Edits accumulate client-side for the whole session and leave as one commit.
-There is a before/after diff preview first. Editing a value back to its original drops the change
-entirely, so the "3 changes" badge never overstates. After publishing, the UI says
-*"Published — live in about 2 minutes."* — commit → rebuild → deploy takes a while, and
-unexplained that reads as broken.
-
-**Concurrency.** The changeset carries the base commit SHA. If the branch has moved, the write is
-rejected with "someone else changed this page — reload." There is no merging in v1.
-
-Optimistic state survives navigation within a session; a full reload loses it, and the editor
-warns before one.
+Linking an item to its page needs the route that renders one. `copy-ink types` derives it from
+your JSX, and a collection's `route` key overrides it.
 
 ## Auth and backends
 
@@ -542,6 +573,7 @@ interface ContentBackend {
   list(prefix: string): Promise<string[]>
   headSha(): Promise<string | null>
   commit(changes: FileChange[], baseSha: string | null, message: string, author?: CommitAuthor): Promise<CommitResult>
+  snapshot?(): Promise<ContentSnapshot | null>   // needed for conflicts per field
 }
 ```
 
@@ -588,12 +620,16 @@ change, and `copy-ink doctor` warns when one is in use.
 httpOnly session cookie holding only a session id. The token never reaches `localStorage` and is
 never serialised into a response.
 
-Sessions live in the server process by design. If you run several instances, or serverless
-functions that cold-start often, supply your own store:
+Set `COPY_INK_SESSION_SECRET` in production. Sessions are then signed cookies any instance can verify.
+Without it they live in one server process, and serverless hosting signs clients out mid-edit. A
+custom store is possible too:
 
 ```ts
 setupCopyInk(config, { sessions: yourRedisBackedStore })
 ```
+
+Behind a proxy that hides the public address, set `siteUrl` in the config or
+`COPY_INK_SITE_URL`.
 
 ### Local development
 
@@ -628,7 +664,7 @@ developer-facing only and are never exposed in the editor UI.
 - `copy-ink-env.d.ts` — field, scope, collection and locale unions
 - `image-hosts.json` — for `next.config`
 
-Add `.copy-ink` to your tsconfig `include`, and re-run after changing content or `<Copy>` usage.
+Add `.copy-ink/*.d.ts` to your tsconfig `include` (a plain `.copy-ink` matches nothing), and re-run after changing content or `<Copy>` usage.
 
 A static scan is what makes `check` trustworthy: a field inside a branch that never renders
 would never register at runtime, so runtime registration alone could not tell you it exists.
@@ -637,14 +673,15 @@ stale manifest can never turn a working project red.
 
 ## Limits, honestly
 
-- **Deploy latency is the real UX risk.** Publishing feels broken without the "live in about two
-  minutes" messaging. Do not remove it.
-- **"No admin pages" has exceptions** — `/admin`, the floating toolbar, collection management.
-  The line is: the client edits on the real page, and never creates pages.
+- **Publishing takes minutes.** The site has to be rebuilt first, and the editor says so.
 - **Clients cannot create pages.** Collection items only; pages are dev-authored.
 - **`next.config` needs a dev-server restart** when `allowedHosts` changes.
 - **Repo growth from images.** Point heavy users at remote URLs.
-- **No merging.** Concurrent edits are rejected, not reconciled.
+- **No merging within a field.** If two people change the same one, somebody has to choose.
+- **Lists and formatted values change on the page only after publishing.** The editor cannot run
+  your rendering code.
+- **Rich text is edited as Markdown**, with buttons and a preview.
+- **A translated list stands on its own** and takes nothing from the default language.
 
 Not in v1: branch/PR publishing, preview deployments, `contenteditable` in-place editing,
 GitLab/Gitea/Forgejo adapters, video and file uploads, client-created pages, scheduled
@@ -657,6 +694,7 @@ npm install
 npm run typecheck
 npm test
 npm run build
+npm run playground   # a complete site to try the editor on, http://localhost:4400
 ```
 
 The test suite covers the YAML round-trip, the scope resolution chain, the Markdown allowlist
