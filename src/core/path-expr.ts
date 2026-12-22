@@ -56,11 +56,21 @@ export function getAtPath(data: unknown, segments: readonly string[]): unknown {
   let current: unknown = data
 
   for (const segment of segments) {
-    if (!isPlainObject(current)) return undefined
+    // Own keys only: `constructor` is on every object and in no content file.
+    if (!isPlainObject(current) || !Object.hasOwn(current, segment)) return undefined
     current = current[segment]
   }
 
   return current
+}
+
+/**
+ * True when a field has no value to render. `heroTitle:` with nothing after it
+ * parses to null, and an unfinished line in a content file is a gap to fill,
+ * not a reason to take the page down.
+ */
+export function isMissingValue(value: unknown): value is undefined | null {
+  return value === undefined || value === null
 }
 
 /** Every leaf path in a content tree, with typed nodes treated as leaves. */

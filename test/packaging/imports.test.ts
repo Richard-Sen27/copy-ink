@@ -135,6 +135,29 @@ describe('client entry', () => {
   })
 })
 
+describe('rich entry', () => {
+  it('is the Markdown renderer and nothing else, so it can go anywhere', () => {
+    const rich = walk('rich/index.ts')
+    expect([...rich.externals].sort()).toEqual(['marked', 'react'])
+    expect(inEditor(rich.files)).toEqual([])
+  })
+})
+
+describe('public surface', () => {
+  it('exports what the docs and types promise', async () => {
+    const root = await import('../../src/index.js')
+    const middleware = await import('../../src/middleware.js')
+    const rich = await import('../../src/rich/index.js')
+    const { exports } = JSON.parse(readFileSync(join(SRC, '../package.json'), 'utf8'))
+
+    expect(root.isImageNode({ _type: 'image', src: 'a.png' })).toBe(true)
+    expect(root.isRemoteSrc('https://a.test/b.png') && root.isAllowedHost('a.test', ['a.test'])).toBe(true)
+    expect(middleware.copyInkProxy).toBe(middleware.copyInkMiddleware)
+    expect(Object.keys(rich).sort()).toEqual(['markdownToPlainText', 'renderMarkdown'])
+    expect(exports['./rich'].default).toBe('./dist/rich/index.js')
+  })
+})
+
 describe('cli entry', () => {
   const cli = walk('cli/bin.ts')
 

@@ -59,6 +59,10 @@
       "types": "./dist/middleware.d.ts",
       "default": "./dist/middleware.js"
     },
+    "./rich": {
+      "types": "./dist/rich/index.d.ts",
+      "default": "./dist/rich/index.js"
+    },
     "./admin": {
       "types": "./dist/server/admin.d.ts",
       "default": "./dist/server/admin.js"

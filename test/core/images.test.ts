@@ -141,3 +141,23 @@ describe('resolveImage', () => {
     ).toMatchObject({ width: null, height: null, alt: '' })
   })
 })
+
+describe('protocol-relative sources', () => {
+  const resolve = (allowedHosts: string[]) =>
+    resolveImage({
+      node: { _type: 'image', src: '//cdn.example.com/a.png' },
+      mirror: 'content/about',
+      defaultMirror: 'content/about',
+      allowedHosts,
+      exists: () => false,
+    })
+
+  it('are remote, and get the scheme next/image insists on', () => {
+    expect(resolve(['cdn.example.com'])).toMatchObject({
+      src: 'https://cdn.example.com/a.png',
+      remote: true,
+      optimised: true,
+    })
+    expect(resolve([]).optimised).toBe(false)
+  })
+})

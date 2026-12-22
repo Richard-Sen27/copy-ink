@@ -1,4 +1,4 @@
-import { marked, type Token, type Tokens } from 'marked'
+import { Marked, type Token, type Tokens } from 'marked'
 import { Fragment, createElement, type ReactNode } from 'react'
 
 /**
@@ -7,6 +7,13 @@ import { Fragment, createElement, type ReactNode } from 'react'
  * React elements against a fixed allowlist. No HTML string is ever produced,
  * so there is no `dangerouslySetInnerHTML` and nothing for a sanitizer to miss.
  */
+
+/**
+ * A parser of our own. The `marked` singleton belongs to the whole process, so
+ * a host calling `marked.use()` for its docs would be rewriting ours as well —
+ * and could make it emit tokens this allowlist never considered.
+ */
+const parser = new Marked({ gfm: true, breaks: false })
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 const DANGEROUS_SCHEMES = ['javascript:', 'data:', 'vbscript:', 'file:']
@@ -92,6 +99,35 @@ function renderInline(tokens: readonly Token[] | undefined, state: RenderState):
   return tokens.flatMap((token) => renderToken(token, state) ?? [])
 }
 
+function renderTable(table: Tokens.Table, key: string, state: RenderState): ReactNode {
+  const row = (cells: readonly Tokens.TableCell[], tag: 'th' | 'td'): ReactNode =>
+    createElement(
+      'tr',
+      { key: nextKey(state) },
+      ...cells.map((cell) =>
+        createElement(
+          tag,
+          {
+            key: nextKey(state),
+            ...(tag === 'th' ? { scope: 'col' } : {}),
+            // An attribute, not a style: a strict CSP refuses inline styles.
+            ...(cell.align ? { align: cell.align } : {}),
+          },
+          ...renderInline(cell.tokens, state),
+        ),
+      ),
+    )
+
+  return createElement(
+    'table',
+    { key },
+    createElement('thead', null, row(table.header, 'th')),
+    table.rows.length > 0
+      ? createElement('tbody', null, ...table.rows.map((cells) => row(cells, 'td')))
+      : null,
+  )
+}
+
 function renderToken(token: Token, state: RenderState): ReactNode {
   const key = nextKey(state)
 
@@ -114,7 +150,7 @@ function renderToken(token: Token, state: RenderState): ReactNode {
       return createElement('em', { key }, ...renderInline(token.tokens, state))
 
     case 'codespan':
-      return createElement('code', { key }, decodeEntities((token as Tokens.Codespan).text))
+      return createElement('code', { key }, (token as Tokens.Codespan).text)
 
     case 'br':
       return createElement('br', { key })
@@ -177,10 +213,19 @@ function renderToken(token: Token, state: RenderState): ReactNode {
       // Tags dropped, text kept: sanitizer semantics, with no markup path.
       return stripTags((token as Tokens.HTML).raw)
 
-    case 'code':
-      // Fenced code sits outside the allowlist; keep the content as a
-      // paragraph so a client never silently loses what they typed.
-      return createElement('p', { key }, (token as Tokens.Code).text)
+    case 'code': {
+      const { lang, text } = token as Tokens.Code
+      const language = /^[\w+#.-]+/.exec(lang ?? '')?.[0]
+
+      return createElement(
+        'pre',
+        { key },
+        createElement('code', language ? { className: `language-${language}` } : null, text),
+      )
+    }
+
+    case 'table':
+      return renderTable(token as Tokens.Table, key, state)
 
     default: {
       const fallback = token as { tokens?: Token[]; text?: string }
@@ -197,36 +242,56 @@ function renderToken(token: Token, state: RenderState): ReactNode {
 export function renderMarkdown(source: string): ReactNode {
   if (typeof source !== 'string' || source.trim() === '') return null
 
-  const tokens = marked.lexer(source, { gfm: true, breaks: false })
+  const tokens = parser.lexer(source)
   const state: RenderState = { key: 0 }
   const nodes = tokens.flatMap((token) => renderToken(token, state) ?? [])
 
   return nodes.length > 0 ? createElement(Fragment, null, ...nodes) : null
 }
 
+/**
+ * Text inside a sentence. Joined with nothing between, because the spaces are
+ * already in it — adding one would put a gap before every comma after a link.
+ */
+function inlineText(tokens: readonly Token[]): string {
+  return tokens
+    .map((token) => {
+      const node = token as { type: string; tokens?: Token[]; text?: string; raw?: string }
+      if (node.type === 'br') return ' '
+      if (node.type === 'html') return stripTags(node.raw ?? '')
+      if (node.tokens && node.tokens.length > 0) return inlineText(node.tokens)
+      if (node.type === 'codespan' || node.type === 'escape') return node.text ?? ''
+      return decodeEntities(node.text ?? '')
+    })
+    .join('')
+}
+
+/** Block after block, which do need a space between them. */
+function blockText(tokens: readonly Token[]): string {
+  return tokens
+    .map((token) => {
+      switch (token.type) {
+        case 'list':
+          return (token as Tokens.List).items.map((item) => blockText(item.tokens)).join(' ')
+        case 'blockquote':
+          return blockText((token as Tokens.Blockquote).tokens)
+        case 'table': {
+          const table = token as Tokens.Table
+          return [table.header, ...table.rows]
+            .flatMap((cells) => cells.map((cell) => inlineText(cell.tokens)))
+            .join(' ')
+        }
+        case 'code':
+          return (token as Tokens.Code).text
+        default:
+          return inlineText([token])
+      }
+    })
+    .join(' ')
+}
+
 /** Flattens Markdown to a single line, for diff previews and excerpts. */
 export function markdownToPlainText(source: string): string {
   if (typeof source !== 'string' || source.trim() === '') return ''
-
-  const collect = (tokens: readonly Token[]): string =>
-    tokens
-      .map((token) => {
-        const node = token as {
-          type: string
-          tokens?: Token[]
-          items?: Tokens.ListItem[]
-          text?: string
-          raw?: string
-        }
-        if (node.type === 'html') return stripTags(node.raw ?? '')
-        if (node.items) return node.items.map((item) => collect(item.tokens ?? [])).join(' ')
-        if (node.tokens && node.tokens.length > 0) return collect(node.tokens)
-        if (node.type === 'space') return ' '
-        return decodeEntities(node.text ?? '')
-      })
-      .join(' ')
-
-  return collect(marked.lexer(source, { gfm: true, breaks: false }))
-    .replace(/\s+/g, ' ')
-    .trim()
+  return blockText(parser.lexer(source)).replace(/\s+/g, ' ').trim()
 }

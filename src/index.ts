@@ -26,12 +26,14 @@ export type { CopyListProps } from './components/CopyList.js'
 
 export type { CollectionItem, ListOptions, SortDirection } from './content/collections.js'
 export type { ContentData, TypedNode } from './core/path-expr.js'
+export { isAllowedHost, isImageNode, isRemoteSrc } from './core/images.js'
 export type { ImageNode } from './core/images.js'
 
 export type {
   CollectionDataFor,
   CopyInkCollectionData,
   CopyInkRegistry,
+  ItemData,
   KnownCollection,
   KnownField,
   KnownLocale,

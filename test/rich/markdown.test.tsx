@@ -1,3 +1,4 @@
+import { marked } from 'marked'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -127,10 +128,33 @@ describe('renderMarkdown safety', () => {
     expect(html('![alt](https://example.com/a.png)')).not.toContain('<img')
   })
 
-  it('keeps fenced code content as text rather than dropping it', () => {
-    const out = html('```js\nconst x = 1\n```')
-    expect(out).not.toContain('<pre')
-    expect(out).toContain('const x = 1')
+  it('renders fenced code, taking nothing but a plain word from the info string', () => {
+    expect(html('```js\nconst x = "<b>"\n```')).toBe(
+      '<pre><code class="language-js">const x = &quot;&lt;b&gt;&quot;</code></pre>',
+    )
+    expect(html('```"><script>\nx\n```')).toBe('<pre><code>x</code></pre>')
+  })
+
+  it('shows an entity in code as the client typed it', () => {
+    expect(html('`&lt;`')).toBe('<p><code>&amp;lt;</code></p>')
+  })
+
+  it('renders a table with its alignment and inline formatting', () => {
+    expect(html('| A | B |\n|---|--:|\n| **x** | [y](javascript:z) |')).toBe(
+      '<table><thead><tr><th scope="col">A</th><th scope="col" align="right">B</th></tr></thead>' +
+        '<tbody><tr><td><strong>x</strong></td><td align="right">y</td></tr></tbody></table>',
+    )
+  })
+
+  it('is untouched by what the host does to the marked singleton', () => {
+    marked.use({ extensions: [{
+      name: 'shout', level: 'inline', start: (src: string) => src.indexOf('**'),
+      tokenizer: (src: string) => (src.startsWith('**') ? { type: 'shout', raw: src, text: 'HIJACKED' } : undefined),
+      renderer: () => '',
+    }] })
+    expect(marked.lexer('**bold**')[0]).toMatchObject({ tokens: [{ type: 'shout' }] })
+
+    expect(html('**bold**')).toBe('<p><strong>bold</strong></p>')
   })
 
   it('escapes angle brackets a client types literally', () => {
@@ -143,6 +167,16 @@ describe('markdownToPlainText', () => {
     expect(markdownToPlainText('# Title\n\nSome **bold** text.\n\n- a\n- b')).toBe(
       'Title Some bold text. a b',
     )
+  })
+
+  it('puts no gap between a word and the punctuation after it', () => {
+    expect(markdownToPlainText('Hello **world**, see [this](/a).')).toBe('Hello world, see this.')
+  })
+
+  it('keeps tables, code and line breaks as words', () => {
+    expect(markdownToPlainText('| A | B |\n|---|---|\n| x | y |')).toBe('A B x y')
+    expect(markdownToPlainText('```js\nx = 1\n```')).toBe('x = 1')
+    expect(markdownToPlainText('one  \ntwo')).toBe('one two')
   })
 
   it('strips HTML', () => {

@@ -12,8 +12,13 @@ export interface CopyInkMiddlewareOptions {
  * server and breaks with route groups, rewrites and locale prefixes.
  *
  * ```ts
- * // middleware.ts
+ * // proxy.ts — Next 16 and later
+ * export { copyInkProxy as proxy } from 'copy-ink/middleware'
+ *
+ * // middleware.ts — Next 15
  * export { copyInkMiddleware as middleware } from 'copy-ink/middleware'
+ *
+ * // either way
  * export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] }
  * ```
  */
@@ -30,5 +35,9 @@ export function createCopyInkMiddleware(options: CopyInkMiddlewareOptions = {}) 
 }
 
 export const copyInkMiddleware = createCopyInkMiddleware()
+
+/** The same handlers under the name Next 16 gave the file convention. */
+export const createCopyInkProxy = createCopyInkMiddleware
+export const copyInkProxy = copyInkMiddleware
 
 export { PATH_HEADER }

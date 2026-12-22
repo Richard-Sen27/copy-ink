@@ -1,4 +1,4 @@
-import { isTypedNode, type TypedNode } from './path-expr.js'
+import { isPlainObject, isTypedNode, type TypedNode } from './path-expr.js'
 import { mirrorUrl } from './paths.js'
 
 export interface ImageNode extends TypedNode {
@@ -13,7 +13,26 @@ export function isImageNode(value: unknown): value is ImageNode {
   return isTypedNode(value) && value._type === 'image' && typeof value.src === 'string'
 }
 
-const REMOTE = /^https?:\/\//i
+/** Every image node anywhere in a parsed document, lists included. */
+export function collectImageNodes(data: unknown, out: ImageNode[] = []): ImageNode[] {
+  if (Array.isArray(data)) {
+    for (const entry of data) collectImageNodes(entry, out)
+  } else if (isImageNode(data)) {
+    out.push(data)
+  } else if (isPlainObject(data)) {
+    for (const value of Object.values(data)) collectImageNodes(value, out)
+  }
+
+  return out
+}
+
+/** `//cdn.example.com/a.png` starts with a slash but is no more local than the rest. */
+const REMOTE = /^(?:https?:)?\/\//i
+
+/** `next/image` refuses a protocol-relative URL outright, so it is given one. */
+function absoluteSrc(src: string): string {
+  return src.startsWith('//') ? `https:${src}` : src
+}
 
 export function isRemoteSrc(src: string): boolean {
   return REMOTE.test(src)
@@ -21,7 +40,7 @@ export function isRemoteSrc(src: string): boolean {
 
 export function hostOf(src: string): string | null {
   try {
-    return new URL(src).hostname.toLowerCase()
+    return new URL(absoluteSrc(src)).hostname.toLowerCase()
   } catch {
     return null
   }
@@ -94,7 +113,7 @@ export function resolveImage(options: ResolveImageOptions): ResolvedImage {
     const host = hostOf(node.src)
     return {
       ...base,
-      src: node.src,
+      src: absoluteSrc(node.src),
       remote: true,
       optimised: host !== null && isAllowedHost(host, allowedHosts),
       usedDefaultLocale: false,
