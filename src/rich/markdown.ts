@@ -155,6 +155,9 @@ function renderToken(token: Token, state: RenderState): ReactNode {
     case 'br':
       return createElement('br', { key })
 
+    case 'hr':
+      return createElement('hr', { key })
+
     case 'link': {
       const link = token as Tokens.Link
       const href = sanitiseHref(link.href)
@@ -236,6 +239,11 @@ function renderToken(token: Token, state: RenderState): ReactNode {
       return null
     }
   }
+}
+
+/** The tokens `renderMarkdown` works from, for the editor to agree with it. */
+export function lexMarkdown(source: string): Token[] {
+  return parser.lexer(source)
 }
 
 /** Lexes Markdown and renders it to React elements. Safe in Server Components. */

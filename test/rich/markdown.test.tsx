@@ -63,6 +63,10 @@ describe('sanitiseHref', () => {
 })
 
 describe('renderMarkdown allowlist', () => {
+  it('draws a line where the text has one', () => {
+    expect(html('a\n\n---\n\nb')).toBe('<p>a</p><hr/><p>b</p>')
+  })
+
   it('renders paragraphs', () => {
     expect(html('Hello there.')).toBe('<p>Hello there.</p>')
   })
