@@ -18,7 +18,7 @@ export const WRITE_EXTENSION = '.yml'
 export const INDEX_BASENAME = '_index'
 export const GLOBAL_SCOPE = '_global'
 
-function joinPath(...parts: string[]): string {
+export function joinPath(...parts: string[]): string {
   return parts.filter((p) => p !== '').join('/')
 }
 

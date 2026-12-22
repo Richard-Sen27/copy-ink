@@ -9,6 +9,8 @@ export interface EditorCollection {
   readonly name: string
   readonly label: string
   readonly slugFrom: string
+  /** Where its items live in the content folder; `_collections/<name>` when absent. */
+  readonly path?: string
   /** Route rendering one item, e.g. `/blog/[slug]`; null when it is unknown. */
   readonly route: string | null
   readonly fields: Readonly<Record<string, FieldSchema>>
@@ -37,6 +39,11 @@ export interface EditorBootConfig {
    * `before` it was edited from — so nothing on the page waits for GitHub.
    */
   readonly baseSha: string | null
+  /**
+   * Whether published changes are on the site at once, as when working on the
+   * files directly, or only after the host has rebuilt it.
+   */
+  readonly live?: 'now' | 'after-build'
 }
 
 export type ChangeKind =
@@ -65,6 +72,8 @@ export interface ImageChange {
   readonly locale: string
   readonly field: string
   readonly before: string | null
+  /** The whole image from before, for showing what changes. The server reads `before`. */
+  readonly original?: FieldValue
   /** Public-relative destination inside the locale's mirror. */
   readonly path: string
   readonly filename: string

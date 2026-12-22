@@ -335,6 +335,7 @@ async function collections(request: Request, runtime: CopyInkRuntime, url: URL):
       name: collection.name,
       label: collection.label,
       slugFrom: collection.slugFrom,
+      path: collection.path,
       fields: collection.fields,
     },
     items: items.map((item) => ({

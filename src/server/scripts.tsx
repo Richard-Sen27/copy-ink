@@ -45,6 +45,7 @@ export async function editorBootConfig(): Promise<EditorBootConfig | null> {
       name: collection.name,
       label: collection.label,
       slugFrom: collection.slugFrom,
+      path: collection.path,
       route: routes[collection.name] ?? null,
       fields: collection.fields,
     })),
@@ -61,6 +62,7 @@ export async function editorBootConfig(): Promise<EditorBootConfig | null> {
     allowedHosts: config.images.allowedHosts,
     maxUploadBytes: config.images.maxUploadBytes,
     baseSha,
+    live: config.backend.type === 'local' ? 'now' : 'after-build',
   }
 }
 

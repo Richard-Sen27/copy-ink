@@ -178,6 +178,7 @@ function studioCollection(
     name: collection.name,
     label: collection.label,
     slugFrom: collection.slugFrom,
+    path: collection.path,
     route,
     fields: collection.fields,
     orderBy: collection.orderBy,
