@@ -24,6 +24,7 @@ export type CopyInkErrorCode =
   | 'BACKEND_ERROR'
   | 'UPLOAD_REJECTED'
   | 'YAML_INVALID'
+  | 'INVALID_VALUE'
 
 export class CopyInkError extends Error {
   readonly code: CopyInkErrorCode

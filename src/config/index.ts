@@ -3,7 +3,7 @@
  * `copy-ink.config.ts` via `defineConfig`.
  */
 
-export type FieldType = 'text' | 'richtext' | 'image' | 'date' | 'number' | 'boolean' | 'select'
+export type FieldType = 'text' | 'richtext' | 'image' | 'date' | 'number' | 'boolean' | 'select' | 'list'
 
 interface FieldCommon {
   /** Human label shown in the editor. Defaults to a prettified key name. */
@@ -55,6 +55,19 @@ export interface SelectOption {
 export interface SelectField extends FieldCommon {
   type: 'select'
   options: ReadonlyArray<string | SelectOption>
+  /** Stores a list of the chosen values instead of one. */
+  multiple?: boolean
+}
+
+/** A repeating field: nav links, tags, a timeline. */
+export interface ListField extends FieldCommon {
+  type: 'list'
+  /** One value per entry, or a group of named fields per entry. */
+  of: Exclude<FieldSchema, ListField> | { fields: Record<string, FieldSchema> }
+  /** What one entry is called, e.g. "Link", so the editor can say "Add link". */
+  itemLabel?: string
+  min?: number
+  max?: number
 }
 
 export type FieldSchema =
@@ -65,6 +78,7 @@ export type FieldSchema =
   | NumberField
   | BooleanField
   | SelectField
+  | ListField
 
 export interface OrderBy {
   field: string
@@ -89,6 +103,17 @@ export interface CollectionSchema {
   route?: string
   orderBy?: OrderBy
   fields: Record<string, FieldSchema>
+}
+
+/**
+ * Names and types a page's fields. Optional throughout: a field left out is
+ * inferred from the value it already holds.
+ */
+export interface PageSchema {
+  /** What the editor calls the page. Defaults to a prettified path. */
+  label?: string
+  /** Keyed by dot path, e.g. `hero.title`. */
+  fields?: Record<string, FieldSchema>
 }
 
 export type MissingFieldBehaviour = 'empty' | 'key' | 'error'
@@ -136,6 +161,14 @@ export interface CopyInkConfig {
   auth?: AuthConfig
   backend?: BackendConfig
   collections?: Record<string, CollectionSchema>
+  /** Keyed by scope: `about`, `''` for the home page, `_global` for site-wide content. */
+  pages?: Record<string, PageSchema>
+  /**
+   * Public address of the site, e.g. `https://example.com`. Needed when a proxy
+   * sits in front of `next start`, which otherwise sees itself as `localhost`
+   * and sends sign-in there. Falls back to `COPY_INK_SITE_URL`.
+   */
+  siteUrl?: string
   /** Mount point of copy-ink's route handler. Defaults to `/api/copy-ink`. */
   apiPath?: string
   /** Sign-in page path. Defaults to `/admin`. */
@@ -153,5 +186,6 @@ export function defineConfig<const T extends CopyInkConfig>(config: T): T {
 export type {
   ResolvedCollection,
   ResolvedConfig,
+  ResolvedPage,
 } from './resolve.js'
 export { resolveConfig, validateConfig } from './resolve.js'

@@ -1,4 +1,6 @@
 import { CopyInkError, hasErrors, issue, type Issue } from '../core/errors.js'
+import { isReservedKey, labelFor } from '../core/fields.js'
+import { GLOBAL_SCOPE, normaliseScope } from '../core/paths.js'
 import type {
   BackendConfig,
   CollectionSchema,
@@ -7,6 +9,7 @@ import type {
   LocaleFallback,
   MissingFieldBehaviour,
   OrderBy,
+  PageSchema,
   PublishStrategy,
 } from './index.js'
 
@@ -18,6 +21,12 @@ export interface ResolvedCollection {
   /** Explicit item route; null leaves it to the manifest. */
   readonly route: string | null
   readonly orderBy: OrderBy | null
+  readonly fields: Readonly<Record<string, FieldSchema>>
+}
+
+export interface ResolvedPage {
+  /** Null leaves the name to whoever displays it. */
+  readonly label: string | null
   readonly fields: Readonly<Record<string, FieldSchema>>
 }
 
@@ -46,6 +55,10 @@ export interface ResolvedConfig {
     readonly strategy: PublishStrategy
   }
   readonly collections: Readonly<Record<string, ResolvedCollection>>
+  /** Keyed by normalised scope. */
+  readonly pages: Readonly<Record<string, ResolvedPage>>
+  /** Without a trailing slash; null leaves it to the environment or the request. */
+  readonly siteUrl: string | null
   readonly apiPath: string
   readonly adminPath: string
 }
@@ -58,12 +71,6 @@ const RESERVED_FIELD_NAMES = new Set(['meta'])
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/
 const HOSTNAME = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
 const REPO_SLUG = /^[\w.-]+\/[\w.-]+$/
-
-/** `caseStudies` -> `Case studies`, matching the sentence case used in labels. */
-function prettifyKey(key: string): string {
-  const spaced = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}
 
 function normaliseDir(value: string): string {
   return value.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
@@ -117,13 +124,100 @@ function validateFields(
       )
     }
 
-    if (field.type === 'select' && (!field.options || field.options.length === 0)) {
+    validateFieldType(where, field, out)
+  }
+}
+
+/** Checks what the type itself needs, whatever the field is called and wherever it sits. */
+function validateFieldType(where: string, field: FieldSchema, out: Issue[]): void {
+  if (field.type === 'select' && (!field.options || field.options.length === 0)) {
+    out.push(
+      issue('error', 'select-no-options', `Select field "${where}" has no options.`, {
+        hint: 'Add an `options` array of strings or { label, value } objects.',
+      }),
+    )
+  }
+
+  if (field.type !== 'list') return
+
+  if (field.min !== undefined && field.max !== undefined && field.min > field.max) {
+    out.push(issue('error', 'list-range', `List field "${where}" has a min above its max.`))
+  }
+
+  if (!field.of) {
+    out.push(
+      issue('error', 'list-no-items', `List field "${where}" does not say what it holds.`, {
+        hint: "Set `of` to a field such as { type: 'text' }, or to { fields: { … } }.",
+      }),
+    )
+    return
+  }
+
+  if (!('fields' in field.of)) {
+    if ((field.of as FieldSchema).type === 'list') {
       out.push(
-        issue('error', 'select-no-options', `Select field "${where}" has no options.`, {
-          hint: 'Add an `options` array of strings or { label, value } objects.',
+        issue('error', 'list-nested', `List field "${where}" holds another list directly.`, {
+          hint: 'Give each entry named fields instead: { fields: { items: { type: "list", … } } }.',
+        }),
+      )
+      return
+    }
+    validateFieldType(where, field.of, out)
+    return
+  }
+
+  validateFields(where, field.of.fields, out)
+
+  for (const [key, entry] of Object.entries(field.of.fields)) {
+    if (entry.editable === false) {
+      out.push(
+        issue('error', 'list-locked-entry', `"${where}.${key}" cannot be locked on its own.`, {
+          hint: 'Entries can be added and removed, so set `editable: false` on the list itself.',
         }),
       )
     }
+  }
+}
+
+function validatePage(scope: string, page: PageSchema, out: Issue[]): void {
+  const name = scope === '' ? '/' : scope
+
+  try {
+    const normalised = normaliseScope(scope)
+    if (normalised !== GLOBAL_SCOPE && normalised.split('/').some((segment) => segment.startsWith('_'))) {
+      out.push(
+        issue('error', 'page-scope', `pages["${name}"] is not a page.`, {
+          hint: 'Use a page path such as "about", "" for the home page, or "_global".',
+        }),
+      )
+    }
+  } catch {
+    out.push(issue('error', 'page-scope', `pages["${name}"] is not a valid page path.`))
+  }
+
+  for (const [path, field] of Object.entries(page.fields ?? {})) {
+    const where = `${name}: ${path}`
+
+    if (path.split('.').some((segment) => segment === '' || isReservedKey(segment))) {
+      out.push(
+        issue('error', 'page-field', `Page field "${where}" is not a usable field path.`, {
+          hint: 'Use a dot path such as "hero.title"; segments may not be empty or start with "_".',
+        }),
+      )
+    }
+
+    validateFieldType(where, field, out)
+  }
+}
+
+/** The address with any trailing slash gone, or null when it is not an http(s) URL. */
+export function parseSiteUrl(value: string): string | null {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+  } catch {
+    return null
   }
 }
 
@@ -267,6 +361,16 @@ export function validateConfig(config: CopyInkConfig): Issue[] {
     validateCollection(name, collection, out)
   }
 
+  for (const [scope, page] of Object.entries(config.pages ?? {})) validatePage(scope, page, out)
+
+  if (config.siteUrl !== undefined && parseSiteUrl(config.siteUrl) === null) {
+    out.push(
+      issue('error', 'site-url', `siteUrl "${config.siteUrl}" is not a full address.`, {
+        hint: 'Include the protocol, e.g. "https://example.com".',
+      }),
+    )
+  }
+
   return out
 }
 
@@ -295,13 +399,19 @@ export function resolveConfig(config: CopyInkConfig): {
   for (const [name, collection] of Object.entries(config.collections ?? {})) {
     collections[name] = {
       name,
-      label: collection.label ?? prettifyKey(name),
+      label: collection.label ?? labelFor(name),
       path: normaliseDir(collection.path),
       slugFrom: collection.slugFrom,
       route: collection.route ?? null,
       orderBy: collection.orderBy ?? null,
       fields: { ...collection.fields },
     }
+  }
+
+  const pages: Record<string, ResolvedPage> = {}
+
+  for (const [scope, page] of Object.entries(config.pages ?? {})) {
+    pages[normaliseScope(scope)] = { label: page.label ?? null, fields: { ...page.fields } }
   }
 
   return {
@@ -329,6 +439,8 @@ export function resolveConfig(config: CopyInkConfig): {
         strategy: config.backend?.strategy ?? 'direct',
       },
       collections,
+      pages,
+      siteUrl: config.siteUrl === undefined ? null : parseSiteUrl(config.siteUrl),
       apiPath: normalisePath(config.apiPath ?? '/api/copy-ink'),
       adminPath: normalisePath(config.adminPath ?? '/admin'),
     },
