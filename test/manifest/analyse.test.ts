@@ -277,6 +277,28 @@ describe('analyseLocaleParity', () => {
   })
 })
 
+describe('a list read with <Copy.Each>', () => {
+  const files = {
+    'site/content/about/_index.yml': 'team:\n  - name: "Ada"\n    role: "CTO"\nunused: [a]\n',
+    'site/app/about/page.tsx': `import { Copy } from 'copy-ink'
+      export default () => <>
+        <Copy.Each field="team">{(entry) => <p><Copy.Image node={entry.photo} />{entry.name}<Copy field="roleLabel" /></p>}</Copy.Each>
+        <Copy.Each field="links">{(link) => link.label}</Copy.Each>
+      </>`,
+  }
+
+  it('counts as a use of the list, and of the fields inside it', () => {
+    const { options } = setup(files)
+
+    expect(analyseDeadKeys(options).map((found) => found.message).join()).not.toContain('"team')
+    expect(analyseDeadKeys(options).map((found) => found.message).join()).toContain('"unused"')
+    expect(analyseMissingKeys(options).map((found) => found.message.split(' ')[0])).toEqual([
+      '"roleLabel"',
+      '"links"',
+    ])
+  })
+})
+
 describe('generateTypes', () => {
   it('emits suggestion unions for fields, scopes, collections and locales', () => {
     const { options } = setup(
@@ -298,6 +320,49 @@ describe('generateTypes', () => {
   it('offers keys that exist in YAML even when nothing reads them yet', () => {
     const { options } = setup({}, manifestOf([]))
     expect(generateTypes(options)).toContain("'companyName'")
+  })
+
+  it('types lists, multi-selects and the fields declared for pages', () => {
+    const { config: typed } = resolveConfig({
+      ...baseConfig,
+      collections: {
+        posts: {
+          path: '_collections/posts',
+          slugFrom: 'title',
+          fields: {
+            title: { type: 'text', required: true },
+            tags: { type: 'select', options: ['a', { label: 'B', value: 'b' }], multiple: true },
+          },
+        },
+      },
+      pages: {
+        '/about/': {
+          fields: {
+            'nav.links': {
+              type: 'list',
+              required: true,
+              of: { fields: { label: { type: 'text', required: true }, icon: { type: 'image' } } },
+            },
+          },
+        },
+        '': { fields: { years: { type: 'list', of: { type: 'number' } } } },
+        bare: { label: 'Only named' },
+      },
+    })
+    const { store } = setup()
+    const output = generateTypes({ manifest: manifestOf([]), store, config: typed })
+
+    expect(output).toContain("readonly tags?: readonly ('a' | 'b')[]")
+    expect(output).toContain('interface CopyInkPageData {')
+    expect(output).toContain('readonly about: {')
+    expect(output).toContain(
+      "readonly 'nav.links': readonly { readonly label: string; readonly icon?: ImageNode }[]",
+    )
+    expect(output).toContain("readonly '': {")
+    expect(output).toContain('readonly years?: readonly (number)[]')
+
+    expect(output.split('\n').find((line) => line.includes('fields:'))).toContain("'nav.links'")
+    expect(output.split('\n').find((line) => line.includes('scopes:'))).toContain("'bare'")
   })
 
   it('never emits meta as a field', () => {

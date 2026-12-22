@@ -6,6 +6,18 @@ export default defineConfig({
   locales: ['en'],
   backend: { type: 'local' },
 
+  pages: {
+    '': {
+      fields: {
+        links: {
+          type: 'list',
+          itemLabel: 'Link',
+          of: { fields: { label: { type: 'text', required: true }, icon: { type: 'image' } } },
+        },
+      },
+    },
+  },
+
   collections: {
     notes: {
       label: 'Notes',

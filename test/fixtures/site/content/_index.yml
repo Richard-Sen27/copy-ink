@@ -1,1 +1,10 @@
 heroTitle: "Smoke test heading"
+links:
+  - label: "First link"
+    icon:
+      _type: image
+      src: "/icon.png"
+      alt: "Icon"
+      width: 16
+      height: 16
+  - label: "Second link"

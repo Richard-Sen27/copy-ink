@@ -60,6 +60,11 @@ if (home.includes('data-copy-field')) {
   fail('a visitor page carried an editing anchor')
 }
 
+// `<Copy.Each>` likewise: list items directly inside the list they belong to.
+if (!/<ul><li>First link <img[^>]*><\/li><li>Second link <\/li><\/ul>/.test(home.replaceAll('<!-- -->', ''))) {
+  fail('the list on the home page did not render as bare entries')
+}
+
 const chunks = join(site, '.next/static/chunks')
 const editorChunks = readdirSync(chunks, { recursive: true })
   .filter((name) => typeof name === 'string' && name.endsWith('.js'))
