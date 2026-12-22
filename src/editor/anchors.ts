@@ -12,6 +12,8 @@ export interface Anchor {
   readonly locked: boolean
   /** The language whose text stands in for a missing translation. */
   readonly fallback: string | null
+  /** The text was made from the value by the site, which only the server can do again. */
+  readonly formatted: boolean
 }
 
 export const ANCHOR_SELECTOR = '[data-copy-field]'
@@ -39,6 +41,7 @@ export function readAnchor(element: Element): Anchor | null {
     empty: element.dataset.copyEmpty === 'true',
     locked: element.dataset.copyLocked === 'true',
     fallback: element.dataset.copyFallback ?? null,
+    formatted: element.dataset.copyFormatted === 'true',
   }
 }
 

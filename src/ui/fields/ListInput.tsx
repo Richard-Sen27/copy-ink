@@ -36,13 +36,13 @@ export function moveEntry<T>(list: readonly T[], from: number, to: number): T[] 
 /** What a collapsed row is called: its first words, or its place in the list. */
 function titleOf(entry: FieldValue | undefined, schema: ListField): string {
   const item = itemSchemaOf(schema)
-  if (item.kind === 'value') return previewValue(entry)
+  if (item.kind === 'value') return previewValue(entry, item.schema)
   if (!isRecord(entry)) return ''
 
   for (const [key, field] of Object.entries(item.fields)) {
     if (field.type === 'boolean' || field.type === 'image') continue
     const value = entry[key]
-    const text = field.type === 'richtext' && typeof value === 'string' ? markdownToPlainText(value) : previewValue(value)
+    const text = field.type === 'richtext' && typeof value === 'string' ? markdownToPlainText(value) : previewValue(value, field)
     if (text !== '') return text
   }
 

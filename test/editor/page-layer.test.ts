@@ -149,6 +149,49 @@ describe('PageLayer', () => {
   })
 })
 
+describe('a formatted field', () => {
+  const rebuild = async (html: string) => {
+    layer.dispose()
+    document.body.innerHTML = html
+    layer = new PageLayer({ host: document.createElement('div'), session, onOpen, onLocked: () => {} })
+    layer.setMode('edit')
+    await frame()
+  }
+  const formatted = 'data-copy-formatted="true"'
+
+  it('is never taken for outdated, nor given the raw value', async () => {
+    await rebuild(`<p><span ${anchor('hero.title', 'text', formatted)}>HELLO WORLD!</span></p>`)
+    expect(find('hero.title').textContent).toBe('HELLO WORLD!')
+    expect(layer.getState().behind).toBe(0)
+
+    await set('hero.title', 'Hello world', 'Hi')
+    expect(find('hero.title').textContent).toBe('HELLO WORLD!')
+    expect(find('hero.title').hasAttribute('data-ci-dirty')).toBe(true)
+  })
+
+  it('still says when there is nothing left to show, and comes back', async () => {
+    await rebuild(`<p><span ${anchor('hero.title', 'text', formatted)}>HELLO!</span><b ${anchor('tags', 'list', formatted)}>one + two</b></p>`)
+    await set('hero.title', 'Hello world', '')
+    await set('tags', ['one', 'two'], [])
+    for (const field of ['hero.title', 'tags']) {
+      expect(find(field).textContent).toBe('')
+      expect(find(field).hasAttribute('data-ci-placeholder')).toBe(true)
+    }
+
+    session.revertAll()
+    await frame()
+    expect(find('hero.title').textContent).toBe('HELLO!')
+    expect(find('tags').textContent).toBe('one + two')
+    expect(find('tags').getAttribute('role')).toBe('button')
+  })
+
+  it('counts as outdated once it has been emptied or filled since the build', async () => {
+    await rebuild(`<p><span ${anchor('hero.title', 'text', `${formatted} data-copy-empty="true"`)}>hero.title</span></p>`)
+    expect(layer.getState().behind).toBe(1)
+    expect(find('hero.title').getAttribute('data-ci-placeholder')).toBe('Add headline')
+  })
+})
+
 describe('visibleRectOf', () => {
   const box = (selector: string, left: number, top: number, width: number, height: number): void => {
     document.querySelector(selector)!.getBoundingClientRect = () => new DOMRect(left, top, width, height)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FieldSchema } from '../../config/index.js'
-import { labelFor, previewValue, validateValue, valuesEqual, type FieldValue } from '../../core/fields.js'
+import { entryParts, labelFor, previewValue, validateValue, valuesEqual, type FieldValue } from '../../core/fields.js'
 import { isImageNode } from '../../core/images.js'
 import {
   Button,
@@ -319,7 +319,7 @@ function ValueChange(props: { change: FieldChange | ImageChange; schema: FieldSc
   }
 
   if (schema?.type === 'list' || (Array.isArray(before) && schema?.type !== 'select')) {
-    return <ListDiff before={asList(before)} after={asList(after)} context={context} />
+    return <ListDiff before={asList(before)} after={asList(after)} schema={schema} />
   }
 
   const [old, next] = [displayValue(schema, before), displayValue(schema, after)]
@@ -397,8 +397,8 @@ function ImageDiff({ before, after, context }: { before: FieldValue; after: Fiel
   )
 }
 
-function ListDiff(props: { before: readonly FieldValue[]; after: readonly FieldValue[]; context: FieldContext }): React.ReactNode {
-  const { before, after } = props
+function ListDiff(props: { before: readonly FieldValue[]; after: readonly FieldValue[]; schema: FieldSchema | null }): React.ReactNode {
+  const { before, after, schema } = props
   const differences = diffList(before, after)
   const shown = differences.slice(0, MAX_ENTRIES)
   const tags = { added: text.added, removed: text.taken, edited: text.edited }
@@ -410,9 +410,9 @@ function ListDiff(props: { before: readonly FieldValue[]; after: readonly FieldV
         <li key={index}>
           <Tag tone={tones[difference.kind]}>{tags[difference.kind]}</Tag>
           {difference.kind === 'edited' ? (
-            <TextDiff before={everything(difference.before)} after={everything(difference.after)} />
+            <TextDiff before={entryParts(difference.before, schema).join(' · ')} after={entryParts(difference.after, schema).join(' · ')} />
           ) : (
-            <span>{clip(previewValue(difference.kind === 'added' ? difference.after : difference.before)) || text.nothing}</span>
+            <span>{clip(entryParts(difference.kind === 'added' ? difference.after : difference.before, schema)[0] ?? '') || text.nothing}</span>
           )}
         </li>
       ))}
@@ -420,12 +420,6 @@ function ListDiff(props: { before: readonly FieldValue[]; after: readonly FieldV
       {differences.length > shown.length ? <li className="ci-quiet">+ {text.entries(differences.length - shown.length)}</li> : null}
     </ul>
   )
-}
-
-/** Every part of an entry, since any of them may be what changed. */
-function everything(value: FieldValue): string {
-  if (typeof value !== 'object' || value === null || isImageNode(value) || Array.isArray(value)) return previewValue(value)
-  return Object.values(value).map(previewValue).filter(Boolean).join(' · ')
 }
 
 function Conflicts(props: {
@@ -496,7 +490,7 @@ function Version(props: { value: FieldValue; schema: FieldSchema | null; context
     return (
       <ul>
         {value.map((entry, index) => (
-          <li key={index}>{everything(entry)}</li>
+          <li key={index}>{entryParts(entry, schema).join(' · ')}</li>
         ))}
       </ul>
     )

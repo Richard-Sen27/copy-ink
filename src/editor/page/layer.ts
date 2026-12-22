@@ -57,7 +57,7 @@ export interface PageLayerOptions {
 }
 
 const CONTROLS = 'a[href], button, summary, label, [role="button"]:not([data-copy-field])'
-const WATCHED = ['src', 'srcset', 'alt', 'data-copy-field', 'data-copy-scope', 'data-copy-locale', 'data-copy-empty']
+const WATCHED = ['src', 'srcset', 'alt', 'data-copy-field', 'data-copy-scope', 'data-copy-locale', 'data-copy-empty', 'data-copy-formatted']
 
 interface Entry {
   readonly override: ElementOverride
@@ -344,9 +344,26 @@ export class PageLayer {
     return entry
   }
 
+  /**
+   * Only the server knows how the site words this value, so all that can be told
+   * is whether there is one: never the raw value in place of `1. Mai 2026`, nor a
+   * difference where the two merely look unlike.
+   */
+  private formattedValueFor(anchor: Anchor, dirty: boolean): { value: FieldValue | undefined; isNewer: boolean } {
+    const { session } = this.options
+    const { scope, locale, field } = anchor
+    const info = session.fieldInfo(scope, locale, field)
+    if (!dirty && !info) return { value: undefined, isNewer: false }
+
+    const now = session.valueOf(scope, locale, field, info?.value ?? null)
+    const blank = now === null || (typeof now === 'string' && now.trim() === '') || (Array.isArray(now) && now.length === 0)
+    return { value: blank ? null : undefined, isNewer: !dirty && blank !== anchor.empty }
+  }
+
   private valueFor(entry: Entry, anchor: Anchor, dirty: boolean): { value: FieldValue | undefined; isNewer: boolean } {
     const { session } = this.options
     const { scope, locale, field, kind } = anchor
+    if (anchor.formatted) return this.formattedValueFor(anchor, dirty)
     if (dirty) return { value: session.latestValue(scope, locale, field), isNewer: false }
     // Only the server can render a list, so there is nothing to compare or show.
     if (kind === 'list') return { value: undefined, isNewer: false }
@@ -416,7 +433,7 @@ export class PageLayer {
 
     if (this.mode === 'edit' && stop && !locked && !field.boxless) {
       wanted.set('tabindex', '0')
-      if (kind === 'text' || kind === 'image') {
+      if (kind === 'text' || kind === 'image' || field.anchor.formatted) {
         const content = kind === 'image' ? element.getAttribute('alt') : element.textContent
         const text = (content ?? '').replace(/\s+/g, ' ').trim()
         wanted.set('role', 'button')

@@ -1,5 +1,5 @@
 import type { FieldSchema } from '../config/index.js'
-import { isRecord, optionsOf, previewValue, type FieldValue } from '../core/fields.js'
+import { entryParts, isRecord, optionsOf, previewValue, type FieldValue } from '../core/fields.js'
 import { isImageNode } from '../core/images.js'
 
 export { languageName } from '../editor/session/describe.js'
@@ -26,7 +26,7 @@ export function searchText(value: FieldValue, schema: FieldSchema | null): strin
   }
 
   if (isImageNode(value)) return typeof value.alt === 'string' ? value.alt : ''
-  if (Array.isArray(value)) return value.map((entry) => searchText(entry, null)).filter(Boolean).join(' · ')
+  if (Array.isArray(value)) return value.map((entry) => (schema?.type === 'list' ? entryParts(entry, schema).join(' · ') : searchText(entry, null))).filter(Boolean).join(' · ')
   if (isRecord(value)) {
     return Object.values(value as Record<string, FieldValue>)
       .map((entry) => searchText(entry, null))
@@ -52,7 +52,7 @@ export function cellText(value: FieldValue | undefined, schema: FieldSchema): st
   if (schema.type === 'date') return formatDate(String(value))
   if (schema.type === 'select') return searchText(value, schema)
   if (schema.type === 'richtext') return searchText(value, schema).slice(0, 200)
-  return previewValue(value)
+  return previewValue(value, schema)
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

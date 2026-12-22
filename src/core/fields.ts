@@ -364,19 +364,42 @@ export function valuesEqual(a: unknown, b: unknown): boolean {
   return a === b
 }
 
-/** One line of plain text standing in for a value, for diffs and tables. */
-export function previewValue(value: unknown): string {
+/**
+ * One line of plain text standing in for a value, for diffs and tables. With
+ * the schema, an option goes by its label, also deep inside a list.
+ */
+export function previewValue(value: unknown, schema?: FieldSchema | null): string {
   if (isBlank(value)) return ''
+  if (schema?.type === 'select' && !Array.isArray(value)) {
+    return optionsOf(schema).find((option) => option.value === String(value))?.label ?? String(value)
+  }
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (isImageNode(value)) return value.alt || value.src
 
-  if (Array.isArray(value)) return value.map(previewValue).filter(Boolean).join(', ')
+  if (Array.isArray(value)) {
+    const parts = schema?.type === 'list'
+      ? value.map((entry) => entryParts(entry, schema)[0] ?? '')
+      : value.map((entry) => previewValue(entry, schema))
+    return parts.filter(Boolean).join(', ')
+  }
   if (isRecord(value)) {
     // The first thing with something to say names the entry; a second only adds noise.
-    return Object.values(value).map(previewValue).find((entry) => entry !== '') ?? ''
+    return Object.values(value).map((entry) => previewValue(entry)).find((entry) => entry !== '') ?? ''
   }
 
   return String(value).replace(/\s+/g, ' ').trim()
+}
+
+/** What each part of a list's entry says, in the order the config declares them. */
+export function entryParts(entry: unknown, schema: FieldSchema | null | undefined): string[] {
+  const item = schema?.type === 'list' ? itemSchemaOf(schema) : null
+  if (item?.kind === 'value') return [previewValue(entry, item.schema)].filter(Boolean)
+  // Entries of a multi-select, or a list nobody declared.
+  if (!isRecord(entry) || isImageNode(entry)) return [previewValue(entry, item ? null : schema)].filter(Boolean)
+
+  const fields = item?.fields ?? {}
+  const names = new Set([...Object.keys(fields), ...Object.keys(entry)])
+  return [...names].map((name) => previewValue(entry[name], fields[name])).filter(Boolean)
 }
 
 /**

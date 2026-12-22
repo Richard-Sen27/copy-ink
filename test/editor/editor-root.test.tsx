@@ -55,6 +55,16 @@ describe('EditorRoot', () => {
     await waitFor(() => expect(title().textContent).toBe('Hello world!'))
   })
 
+  it('never takes formatted text for the value behind it', async () => {
+    page.insertAdjacentHTML('beforeend', `<p><span data-copy-field="price" data-copy-kind="text" data-copy-formatted="true" ${attributes}>€1,250</span></p>`)
+    const price = page.querySelector<HTMLElement>('[data-copy-field="price"]')!
+    await waitFor(() => expect(price.tabIndex).toBe(0))
+    await userEvent.click(price)
+
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('')
+    expect(screen.getByText(/in its own wording/)).toBeTruthy()
+  })
+
   it('keeps an edit when the client clicks elsewhere', async () => {
     const user = userEvent.setup()
     await user.click(title())

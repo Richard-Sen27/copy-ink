@@ -100,7 +100,8 @@ export class ElementOverride {
 
   apply(override: Override): void {
     const { kind, empty } = this.anchor
-    if (kind === 'text') this.applyText(override)
+    // Whatever is behind it, a formatted value is a line of text on the page.
+    if (kind === 'text' || this.anchor.formatted) this.applyText(override)
     else if (kind === 'rich') this.applyRich(override)
     else if (kind === 'image') this.applyImage(override)
     else if (empty && this.element.style.display !== 'contents') this.holdPlace(override.placeholder)

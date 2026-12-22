@@ -69,8 +69,9 @@ export function FieldEditor(props: FieldEditorProps): React.ReactNode {
   returnFocus.current = field.elements[0] ?? null
 
   const info = session.fieldInfo(scope, locale, name)
-  // Without the index, what the page shows is still a fair original for text.
-  const rendered = field.anchor.kind === 'text' && !field.anchor.empty ? (field.elements[0]?.textContent ?? null) : null
+  // Without the index, what the page shows is still a fair original for text,
+  // unless the site made that text out of something else.
+  const rendered = field.anchor.kind === 'text' && !field.anchor.empty && !field.anchor.formatted ? (field.elements[0]?.textContent ?? null) : null
   const original = info ? info.value : session.isChanged(scope, locale, name) ? null : index ? rendered : null
   const value = session.valueOf(scope, locale, name, original)
   const schema = schemaFor(field, info, value)
@@ -156,7 +157,9 @@ export function FieldEditor(props: FieldEditorProps): React.ReactNode {
           {words.untranslated(languageName(field.anchor.fallback))}
         </p>
       ) : null}
-      {schema.type === 'list' ? <p className="ci-field-hint ci-list-note">{words.listHint}</p> : null}
+      {schema.type === 'list' || field.anchor.formatted ? (
+        <p className="ci-field-hint ci-list-note">{schema.type === 'list' ? words.listHint : words.formattedHint}</p>
+      ) : null}
     </>
   )
 

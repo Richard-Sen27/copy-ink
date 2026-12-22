@@ -108,6 +108,10 @@ describe('comparing and previewing', () => {
   it('previews on one line', () => {
     expect(previewValue([{ label: 'Home' }, { label: 'About' }])).toBe('Home, About')
     expect(previewValue(false)).toBe('No')
+
+    const level = { type: 'select', options: [{ value: 'a', label: 'Easy' }], multiple: true } as const
+    expect(previewValue(['a', 'gone'], level)).toBe('Easy, gone')
+    expect(previewValue([{ on: true, level: 'a' }], { type: 'list', of: { fields: { level } } })).toBe('Easy')
     expect(previewValue({ _type: 'image', src: 'a.png', alt: 'A team' })).toBe('A team')
   })
 })

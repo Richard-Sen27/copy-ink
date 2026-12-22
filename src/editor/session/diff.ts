@@ -92,19 +92,13 @@ export function plainText(markdown: string): string {
 export function displayValue(schema: FieldSchema | null, value: FieldValue | undefined): string {
   if (value === undefined || value === null || value === '') return ''
 
-  if (schema?.type === 'select') {
-    const labels = new Map(optionsOf(schema).map((option) => [option.value, option.label]))
-    const chosen = Array.isArray(value) ? value : [value]
-    return chosen.map((entry) => labels.get(String(entry)) ?? String(entry)).join(', ')
-  }
-
   if (schema?.type === 'date' && typeof value === 'string') {
     const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value)
     if (!Number.isNaN(date.getTime())) return date.toLocaleDateString(undefined, { dateStyle: 'long' })
   }
 
   if (schema?.type === 'richtext' && typeof value === 'string') return plainText(value)
-  return typeof value === 'string' ? value : previewValue(value)
+  return typeof value === 'string' && schema?.type !== 'select' ? value : previewValue(value, schema)
 }
 
 export interface ListDifference {

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EditorSessionProvider, ItemEditor, ReviewDialog, type EditorSession } from '../../src/editor/session/index.js'
 import { UiRoot } from '../../src/ui/index.js'
-import { fakeApi, openSession, staleBase } from '../helpers/session.js'
+import { fakeApi, openSession, staleBase, studioIndex } from '../helpers/session.js'
 
 afterEach(() => {
   cleanup()
@@ -34,6 +34,29 @@ describe('ReviewDialog', () => {
     expect(session.getState().count).toBe(1)
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(session.valueOf('', 'en', 'hero.title')).toBe('Hello there')
+  })
+
+  it('calls options by their label, inside a list too', async () => {
+    const level = { type: 'select', options: [{ value: 'hard', label: 'Schwierig' }, { value: 'easy', label: 'Leicht' }] } as const
+    const dates = { type: 'list', of: { fields: { level } } } as const
+    const index = studioIndex()
+    const field = { inherited: false, locked: false }
+    const pages = [{
+      ...index.pages[0]!,
+      fields: [
+        { field: 'level', label: 'Level', schema: level, value: 'hard', ...field },
+        { field: 'dates', label: 'Dates', schema: dates, value: [], ...field },
+      ],
+    }]
+    const session = await openSession({ api: fakeApi({ studio: async () => ({ ...index, pages }) }) })
+    session.setValue({ scope: '', locale: 'en', field: 'level', before: 'hard', after: 'easy', schema: level })
+    session.setValue({ scope: '', locale: 'en', field: 'dates', before: [], after: [{ level: 'hard' }], schema: dates })
+    show(session, <ReviewDialog open onClose={() => {}} />)
+
+    const text = screen.getByRole('dialog').textContent
+    expect(text).toContain('Leicht')
+    expect(text).toContain('Schwierig')
+    expect(text).not.toMatch(/easy|hard/)
   })
 
   it('does not publish what the server would refuse', async () => {

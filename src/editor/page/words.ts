@@ -19,6 +19,7 @@ export const words = {
   invalid: 'Kept, but it needs attention before you can publish.',
   untranslated: (language: string) => `Not translated yet, showing ${language}.`,
   listHint: 'Changes to this list show on the page once they are published.',
+  formattedHint: 'The page shows this in its own wording once it is published.',
   updating: 'Published. The site is still updating.',
   locked: copy.locked,
   openInStudio: 'Open in studio',
