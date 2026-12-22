@@ -38,6 +38,7 @@ Markdown is rendered straight to React elements against a strict allowlist:
 | Blockquotes | `>` |
 | Inline code | `` `code` `` |
 | Code blocks | fenced or indented, `<pre><code>` with a `language-…` class |
+| Horizontal rules | `---` |
 | Tables | `<table>`, with `scope` on the header cells |
 
 Anything else, such as raw HTML and images, is **dropped, and its text kept**. A client pasting styled content from a word
@@ -55,6 +56,18 @@ else's script, which the node types do not permit. The test suite covers this
 with XSS bypass attempts.
 
 Link `href`s are still checked — `javascript:` and `data:` URLs do not survive.
+
+## Editing it
+
+Clients see formatted text and write in it as in any word processor; the file stays
+Markdown. An edit rewrites the paragraph, list entry or table row it happens in.
+Everything else keeps its exact source: line wrapping, bullet characters, escapes
+and line endings.
+
+Some things have no formatted counterpart: code blocks, raw HTML, footnotes, task
+lists and quotes within quotes. The editor shows them in a frame. They can be
+removed there, but only changed in the **Markdown** view, which every rich text
+field has. A browser that cannot edit formatted text reliably gets that view alone.
 
 ## Markdown outside `<Copy.Rich>`
 

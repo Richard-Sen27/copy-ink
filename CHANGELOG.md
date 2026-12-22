@@ -27,6 +27,8 @@ Each entry says what to do. Most sites need the first three.
   directions, and `filter` runs before sorting.
 - **`<Copy.Rich>` renders tables, and fenced code as `<pre><code>`.** Both were dropped or
   flattened. Add styles for `table` and `pre` where rich text appears.
+- **Visitors now see a line where a rich text contains `---`.** It rendered nothing before. Search your
+  content for `---` between paragraphs and remove what should not show.
 - **The whole `meta` block goes to Next**, not only `title` and `description`. Remove
   keys you kept there for something else.
 - **`has()` is `false` for an empty field.** Use `raw(field) !== undefined` to ask whether the key exists.
@@ -58,6 +60,9 @@ Each entry says what to do. Most sites need the first three.
   across the site, filters, sorting, bulk actions, duplicating and arranging by hand.
 - **A new on-page editor.** Text and images change on the page while typing. It works by keyboard and on
   phones.
+- **Rich text is edited as formatted text**, on the page and in the studio: headings, lists, links,
+  quotes and tables, with pasting from Word and Google Docs. Only what is changed gets rewritten in the
+  Markdown file. The Markdown itself is one button away.
 - **Unpublished changes survive.** They are kept in the browser across reloads, tabs and signing out, and
   are shared between the page and the studio.
 - **A review before publishing**, with undo for each change, and a choice between both versions when
@@ -91,6 +96,7 @@ Each entry says what to do. Most sites need the first three.
 - Publishing survives GitHub timeouts, rate limits and somebody else pushing at the same moment.
 - The local backend writes files atomically.
 - `migrate --locale-folders` rewrites `/content/…` image paths inside the files it moves.
+- The page keeps the site's spacing while a rich text is being changed.
 - A failed sign-in leads back to the sign-in page with an explanation, not to a page of JSON.
 
 ### Security

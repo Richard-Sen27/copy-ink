@@ -354,9 +354,12 @@ than throwing — an undeclared host is a config gap, not a reason to break the 
 
 The one exception to plain-text output. Content is stored as Markdown and rendered straight to
 React elements against a strict allowlist: paragraphs, bold, italic, links, lists, headings,
-blockquotes, tables and code. No HTML string is ever produced, so there is no
+blockquotes, tables, horizontal rules and code. No HTML string is ever produced, so there is no
 `dangerouslySetInnerHTML` and nothing for a sanitizer to miss. Disallowed tags are dropped and
 their text kept.
+
+Clients edit it as formatted text. Only what they change is rewritten in the file; everything else
+keeps its exact Markdown.
 
 `<Copy>` stays plain-text-only, permanently.
 
@@ -680,7 +683,8 @@ stale manifest can never turn a working project red.
 - **No merging within a field.** If two people change the same one, somebody has to choose.
 - **Lists and formatted values change on the page only after publishing.** The editor cannot run
   your rendering code.
-- **Rich text is edited as Markdown**, with buttons and a preview.
+- **Pictures in rich text show only their description.** Use an image field instead. Raw HTML and
+  code blocks can only be changed in the Markdown view.
 - **A translated list stands on its own** and takes nothing from the default language.
 
 Not in v1: branch/PR publishing, preview deployments, `contenteditable` in-place editing,
