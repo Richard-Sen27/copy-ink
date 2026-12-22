@@ -146,7 +146,9 @@ export function App({ session: methods, boot, returnTo }: AppProps): React.React
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const find = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)
-      if (!find || event.defaultPrevented) return
+      // Within formatted text, the same keys make a link.
+      const inText = event.composedPath().some((node) => node instanceof Element && node.classList.contains('ci-rich'))
+      if (!find || inText || event.defaultPrevented) return
       event.preventDefault()
       if (route.view === 'overview') {
         scroller.current?.querySelector<HTMLInputElement>('[data-search-all] input')?.focus()

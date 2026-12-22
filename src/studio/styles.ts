@@ -59,6 +59,7 @@ button.st-twist:hover { color: var(--ci-text); }
 .st-saved span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-inline-end: -5px; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--ci-bg) 22%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
 .st-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding: 84px 0 40px; }
+.st-scroll:has(.st-item .ci-item-foot) { scroll-padding-bottom: 100px; }
 .ci-ui .st-scroll:focus-visible { outline: none; }
 .st-banner { max-width: 1160px; margin: 20px auto 0; padding: 0 40px; }
 
