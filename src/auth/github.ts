@@ -1,3 +1,4 @@
+import { fetchGitHub } from '../backend/github-http.js'
 import { CopyInkError } from '../core/errors.js'
 import type { CopyInkUser } from '../server/session.js'
 import type { AuthProvider } from './types.js'
@@ -65,7 +66,7 @@ export class GitHubAuthProvider implements AuthProvider {
     code: string
     redirectUri: string
   }): Promise<{ token: string; user: CopyInkUser }> {
-    const response = await this.fetchImpl(this.tokenUrl, {
+    const response = await fetchGitHub(this.fetchImpl, this.tokenUrl, {
       method: 'POST',
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -95,7 +96,7 @@ export class GitHubAuthProvider implements AuthProvider {
   }
 
   async getUser(token: string): Promise<CopyInkUser | null> {
-    const response = await this.fetchImpl(`${this.apiBase}/user`, {
+    const response = await fetchGitHub(this.fetchImpl, `${this.apiBase}/user`, {
       headers: {
         authorization: `Bearer ${token}`,
         accept: 'application/vnd.github+json',
@@ -106,19 +107,25 @@ export class GitHubAuthProvider implements AuthProvider {
     if (!response.ok) return null
 
     const profile = (await response.json()) as GitHubUserResponse
-    const email = profile.email ?? (await this.primaryEmail(token))
+
+    // Asked for even when the profile shows an address: that one is only the
+    // one they made public, not necessarily the one on the allowlist.
+    const verified = await this.verifiedEmails(token)
+    const email = profile.email ?? verified[0] ?? null
+    const others = verified.filter((entry) => entry !== email)
 
     return {
       login: profile.login,
       name: profile.name,
       email,
       avatarUrl: profile.avatar_url,
+      ...(others.length > 0 ? { emails: others } : {}),
     }
   }
 
-  /** A private profile hides the email, so ask for the verified primary. */
-  private async primaryEmail(token: string): Promise<string | null> {
-    const response = await this.fetchImpl(`${this.apiBase}/user/emails`, {
+  /** The account's verified addresses, the primary one first. */
+  private async verifiedEmails(token: string): Promise<string[]> {
+    const response = await fetchGitHub(this.fetchImpl, `${this.apiBase}/user/emails`, {
       headers: {
         authorization: `Bearer ${token}`,
         accept: 'application/vnd.github+json',
@@ -126,15 +133,15 @@ export class GitHubAuthProvider implements AuthProvider {
       },
     })
 
-    if (!response.ok) return null
+    if (!response.ok) return []
 
-    const emails = (await response.json()) as Array<{
-      email: string
-      primary: boolean
-      verified: boolean
-    }>
+    const emails = (await response.json()) as unknown
+    if (!Array.isArray(emails)) return []
 
-    return emails.find((entry) => entry.primary && entry.verified)?.email ?? null
+    return (emails as Array<{ email: string; primary: boolean; verified: boolean }>)
+      .filter((entry) => entry.verified)
+      .sort((a, b) => Number(b.primary) - Number(a.primary))
+      .map((entry) => entry.email)
   }
 }
 

@@ -1,4 +1,5 @@
 import { CopyInkError } from '../core/errors.js'
+import { fetchGitHub } from './github-http.js'
 
 const GITHUB_API = 'https://api.github.com'
 
@@ -59,6 +60,7 @@ interface CachedToken {
  */
 export class GitHubAppTokenProvider {
   private cached: CachedToken | null = null
+  private minting: Promise<string> | null = null
 
   constructor(
     private readonly credentials: GitHubAppCredentials,
@@ -70,9 +72,23 @@ export class GitHubAppTokenProvider {
     // Refreshed a minute early so a token cannot expire mid-commit.
     if (this.cached && this.cached.expiresAt - 60_000 > this.now()) return this.cached.token
 
+    // A page render and a publish can both find it expired; one mint serves both.
+    this.minting ??= this.mint().finally(() => {
+      this.minting = null
+    })
+    return this.minting
+  }
+
+  /** Drops a token GitHub has stopped accepting before its stated expiry. */
+  invalidate(): void {
+    this.cached = null
+  }
+
+  private async mint(): Promise<string> {
     const jwt = await createAppJwt(this.credentials, this.now())
 
-    const response = await this.fetchImpl(
+    const response = await fetchGitHub(
+      this.fetchImpl,
       `${GITHUB_API}/app/installations/${this.credentials.installationId}/access_tokens`,
       {
         method: 'POST',
@@ -100,6 +116,8 @@ export class GitHubAppTokenProvider {
 
 export interface TokenSource {
   token(): Promise<string>
+  /** Called when a token was refused; the next `token()` should be a new one. */
+  invalidate?(): void
 }
 
 /** A shared PAT works as a backend token but can never identify who edited. */

@@ -3,6 +3,11 @@ export interface CopyInkUser {
   readonly name: string | null
   readonly email: string | null
   readonly avatarUrl: string | null
+  /**
+   * Further verified addresses, for matching the allowlist only. `email` stays
+   * the one the user chose to be public, since it ends up in commits.
+   */
+  readonly emails?: readonly string[]
 }
 
 export interface EditorSession {
