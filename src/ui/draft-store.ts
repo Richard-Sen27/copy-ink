@@ -218,6 +218,22 @@ interface Stored<C> {
   readonly revision: string
 }
 
+/**
+ * What a tab had not stored yet when its page went away. Browsers cancel a
+ * database write that is under way at that moment, but not this one, which is
+ * done before the page can go. Holds only what differs, so an image that is
+ * long since stored does not have to fit in here again.
+ */
+interface Parting<C> {
+  readonly version: number
+  readonly base: readonly C[]
+  readonly changes: readonly C[]
+  /** Only when it differs from what was stored. */
+  readonly baseSha?: string | null
+}
+
+const PARTING = 'copy-ink:parting:'
+
 /** A newer version of the editor wrote this. Ours must leave it alone. */
 class NewerDraft extends Error {}
 
@@ -316,6 +332,66 @@ export function createDraftStore<C>(options: DraftStoreOptions<C>): DraftStore<C
     for (const listener of restoreListeners) listener(snapshot)
   }
 
+  const partingPrefix = `${PARTING}${key}:`
+
+  const leavePartingNote = (): void => {
+    const before = new Map(synced.changes.map((change) => [keyOf(change), change]))
+    const after = new Map(snapshot.changes.map((change) => [keyOf(change), change]))
+    const differs = (change: C): boolean =>
+      !sameValue(before.get(keyOf(change)), after.get(keyOf(change)))
+
+    const note: Parting<C> = {
+      version: DRAFT_VERSION,
+      base: synced.changes.filter(differs),
+      changes: snapshot.changes.filter(differs),
+      ...(snapshot.baseSha === synced.baseSha ? {} : { baseSha: snapshot.baseSha }),
+    }
+    try {
+      localStorage.setItem(partingPrefix + tab, JSON.stringify(note))
+    } catch {
+      // No room or no permission. The write to the database may still make it.
+    }
+  }
+
+  const partingNotes = (): string[] => {
+    try {
+      return Object.keys(localStorage).filter((name) => name.startsWith(partingPrefix))
+    } catch {
+      return []
+    }
+  }
+
+  const dropPartingNotes = (names: readonly string[]): void => {
+    try {
+      for (const name of names) localStorage.removeItem(name)
+    } catch {
+      // Could not be read either, then.
+    }
+  }
+
+  /** Applies what tabs left behind. The notes go once the result is stored. */
+  const adoptPartingNotes = (): readonly string[] => {
+    const names = partingNotes()
+    let { changes, baseSha } = snapshot
+
+    for (const name of names) {
+      try {
+        const note = JSON.parse(localStorage.getItem(name) ?? 'null') as Partial<Parting<C>> | null
+        if (note?.version !== DRAFT_VERSION || !Array.isArray(note.base) || !Array.isArray(note.changes)) continue
+        changes = mergeChanges<C>(note.base.filter(isChange), note.changes.filter(isChange), changes, keyOf)
+        if (note.baseSha !== undefined) baseSha = note.baseSha
+      } catch {
+        // Not something to be read, now or later.
+      }
+    }
+
+    if (!sameValue(changes, snapshot.changes) || baseSha !== snapshot.baseSha) {
+      publish({ changes, baseSha })
+      for (const listener of restoreListeners) listener(snapshot)
+    }
+    return names
+  }
+
   let channel: BroadcastChannel | null = null
 
   const enqueue = (work: (storage: DraftStorage) => Promise<void>): Promise<void> => {
@@ -335,7 +411,9 @@ export function createDraftStore<C>(options: DraftStoreOptions<C>): DraftStore<C
   const pull = (): Promise<void> =>
     enqueue(async (store) => {
       absorb(parse(await store.read(key)))
+      const notes = volatile ? [] : adoptPartingNotes()
       if (isDirty()) schedule()
+      else dropPartingNotes(notes)
     })
 
   const write = (): Promise<void> =>
@@ -346,13 +424,16 @@ export function createDraftStore<C>(options: DraftStoreOptions<C>): DraftStore<C
       }
 
       let written: DraftRecord<C> | null = null
+      let notes: readonly string[] = []
       await store.update(key, (raw) => {
         absorb(parse(raw))
+        if (!volatile) notes = adoptPartingNotes()
         written = recordOf(snapshot.changes, snapshot.baseSha)
         return written
       })
 
       synced = written!
+      dropPartingNotes(notes)
       // Tells other tabs to look, not what to do: the record is the truth. A
       // tab that only reads never announces, so there is nothing to echo.
       channel?.postMessage(synced.revision)
@@ -379,15 +460,18 @@ export function createDraftStore<C>(options: DraftStoreOptions<C>): DraftStore<C
   }
 
   /**
-   * The page may be gone before a read comes back, so this writes at once.
+   * The page may be gone before a read comes back, so this writes at once, and
+   * leaves a note in case even that is too late.
    * Other tabs announce their writes, which makes `synced` current enough here.
    */
   const onPageHide = (): void => {
     if (!snapshot.ready || !isDirty()) return
+    if (!volatile) leavePartingNote()
     const record = recordOf(snapshot.changes, snapshot.baseSha)
     void storage?.then(async (store) => {
       await store.put(key, record)
       synced = record
+      dropPartingNotes([partingPrefix + tab])
       channel?.postMessage(record.revision)
     }).catch(() => {})
   }

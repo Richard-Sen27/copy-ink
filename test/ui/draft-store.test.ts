@@ -149,6 +149,75 @@ describe('status', () => {
   })
 })
 
+describe('a page that goes away before the database is done', () => {
+  /** Reads work, and no write ever finishes. */
+  const cutShort = (memory: DraftStorage): DraftStorage => ({
+    ...memory,
+    update: () => new Promise(() => {}),
+    put: () => new Promise(() => {}),
+  })
+  const notes = (): string[] => Object.keys(localStorage)
+
+  afterEach(() => localStorage.clear())
+
+  it('brings the last edits back, stores them and tidies up', async () => {
+    const memory = createMemoryStorage()
+    const before = makeStore(memory)
+    await before.load()
+    before.save([edit('kept'), edit('title', 'old'), edit('undone')])
+    await before.flush()
+
+    const leaving = makeStore(cutShort(memory))
+    await leaving.load()
+    leaving.save([edit('kept'), edit('title', 'new')])
+    window.dispatchEvent(new Event('pagehide'))
+    // Only what differs, or a stored image would not fit.
+    expect(localStorage.getItem(notes()[0]!)).not.toContain('kept')
+
+    const next = makeStore(memory)
+    const restored = vi.fn()
+    next.onRestore(restored)
+    await next.load()
+    expect(next.getSnapshot().changes).toEqual([edit('kept'), edit('title', 'new')])
+    expect(restored).toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(notes()).toEqual([]))
+    expect(await memory.read(draftKeyOf(KEY))).toMatchObject({ changes: [edit('kept'), edit('title', 'new')] })
+  })
+
+  it('keeps what another tab stored in the meantime', async () => {
+    const memory = createMemoryStorage()
+    const leaving = makeStore(cutShort(memory))
+    await leaving.load()
+    leaving.save([edit('mine')])
+    window.dispatchEvent(new Event('pagehide'))
+    await memory.put(draftKeyOf(KEY), { version: 1, revision: 'x', updatedAt: 0, changes: [edit('theirs')], baseSha: null })
+
+    const next = makeStore(memory)
+    await next.load()
+    expect(ids(next).sort()).toEqual(['mine', 'theirs'])
+  })
+
+  it('leaves another person’s note alone, and survives one it cannot read', async () => {
+    const memory = createMemoryStorage()
+    const leaving = makeStore(cutShort(memory))
+    await leaving.load()
+    leaving.save([edit('mine')])
+    window.dispatchEvent(new Event('pagehide'))
+
+    const other = makeStore(memory, { user: 'someone-else' })
+    await other.load()
+    expect(ids(other)).toEqual([])
+    expect(notes()).toHaveLength(1)
+
+    localStorage.setItem(notes()[0]!, '{broken')
+    const next = makeStore(memory)
+    await next.load()
+    expect(ids(next)).toEqual([])
+    expect(notes()).toEqual([])
+  })
+})
+
 describe('several tabs', () => {
   it('shows another tab’s edits without answering them', async () => {
     const memory = createMemoryStorage()
