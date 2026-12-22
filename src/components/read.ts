@@ -1,5 +1,6 @@
 import type { FieldSchema } from '../config/index.js'
 import { CopyInkError } from '../core/errors.js'
+import { isLockedBy } from '../core/fields.js'
 import { getAtPath, isMissingValue, parseFieldPath, type ContentData } from '../core/path-expr.js'
 import { normaliseScope } from '../core/paths.js'
 import { resolveLocale, resolveRouteContext } from '../server/route-context.js'
@@ -31,23 +32,21 @@ export interface ResolvedField {
   readonly schema: FieldSchema | null
 }
 
-/**
- * A content file may lock individual paths with a root-level `_locked` list,
- * which is the page-level counterpart to a collection field's `editable: false`.
- */
-function isLockedPath(data: ContentData | undefined, field: string): boolean {
-  const locked = data?._locked
-  return Array.isArray(locked) && locked.includes(field)
-}
-
 function schemaFor(
   runtime: CopyInkRuntime,
   collection: string | null,
+  scope: string,
   field: string,
 ): FieldSchema | null {
-  if (!collection) return null
+  const { collections, pages } = runtime.config
+
+  if (!collection) {
+    const page = Object.hasOwn(pages, scope) ? pages[scope] : undefined
+    return page && Object.hasOwn(page.fields, field) ? page.fields[field]! : null
+  }
+
   const root = parseFieldPath(field)[0]!
-  return runtime.config.collections[collection]?.fields[root] ?? null
+  return collections[collection]?.fields[root] ?? null
 }
 
 /**
@@ -75,7 +74,7 @@ export async function resolveField(
     defaultMirror: string
   }): ResolvedField => {
     const value = input.data === undefined ? undefined : getAtPath(input.data, segments)
-    const schema = schemaFor(runtime, input.collection, request.field)
+    const schema = schemaFor(runtime, input.collection, input.scope, request.field)
     const missing = isMissingValue(value)
 
     // Fallback is decided per field: a page can be translated apart from one
@@ -94,7 +93,7 @@ export async function resolveField(
       defaultMirror: input.defaultMirror,
       collection: input.collection,
       slug: input.slug,
-      locked: schema?.editable === false || isLockedPath(input.data, request.field),
+      locked: schema?.editable === false || isLockedBy(input.data?._locked, request.field),
       schema,
     }
   }

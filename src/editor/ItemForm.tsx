@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { FieldSchema, SelectOption } from '../config/index.js'
+import type { ValueRecord } from '../core/fields.js'
 import { slugify } from '../core/slug.js'
 import { isValidSlug } from '../core/slug.js'
 import type { EditorCollection } from './types.js'
 
 export interface ItemFormValues {
   readonly slug: string
-  readonly values: Record<string, unknown>
+  readonly values: ValueRecord
 }
 
 export interface ItemFormProps {
@@ -45,7 +46,11 @@ export function ItemForm(props: ItemFormProps): React.ReactNode {
   const { collection } = props
 
   const editable = useMemo(
-    () => Object.entries(collection.fields).filter(([, schema]) => schema.editable !== false),
+    () =>
+      Object.entries(collection.fields).filter(
+        // A list has no input in this form yet; sending it as text would be refused.
+        ([, schema]) => schema.editable !== false && schema.type !== 'list',
+      ),
     [collection],
   )
 
@@ -100,7 +105,7 @@ export function ItemForm(props: ItemFormProps): React.ReactNode {
           return [key, value] as const
         })
         .filter(([, value]) => value !== undefined && value !== ''),
-    )
+    ) as ValueRecord
 
     props.onCreate({
       slug: effectiveSlug,

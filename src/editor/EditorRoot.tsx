@@ -54,6 +54,7 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const baseSha = useRef(boot.baseSha)
   const contentCache = useRef(new Map<string, Record<string, unknown>>())
 
   useEffect(() => {
@@ -147,7 +148,8 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
       }
 
       const original = typeof raw === 'string' ? raw : raw === undefined ? '' : String(raw)
-      setOpen({ anchor, value: pendingField?.after ?? original, alt: '' })
+      const pending = pendingField ? String(pendingField.after ?? '') : null
+      setOpen({ anchor, value: pending ?? original, alt: '' })
     },
     [changeset, loadScopeData],
   )
@@ -286,12 +288,17 @@ export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps):
     setStatus(null)
 
     try {
-      const result = await api.publish(changeset.toRequest(boot.baseSha))
+      const result = await api.publish(changeset.toRequest(baseSha.current))
 
       if (!result.ok) {
         setError(result.code === 'STALE_BASE' ? STALE_MESSAGE : (result.error ?? 'Publish failed.'))
         return
       }
+
+      // The next edit starts from what was just published, not from what this
+      // page was rendered with.
+      baseSha.current = result.commitSha ?? baseSha.current
+      contentCache.current.clear()
 
       changeset.clear()
       clearDirty()

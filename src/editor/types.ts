@@ -1,5 +1,8 @@
-import type { FieldSchema } from '../config/index.js'
+import type { FieldSchema, OrderBy } from '../config/index.js'
+import type { FieldValue, ValueRecord } from '../core/fields.js'
 import type { CopyInkUser } from '../server/session.js'
+
+export type { FieldValue } from '../core/fields.js'
 
 /** Collection metadata the editor needs to render create/edit forms. */
 export interface EditorCollection {
@@ -28,7 +31,11 @@ export interface EditorBootConfig {
   readonly mirrorBases: Readonly<Record<string, string>>
   readonly allowedHosts: readonly string[]
   readonly maxUploadBytes: number
-  /** Base commit the session started from; publishes are rejected if it moved. */
+  /**
+   * Commit the page was built against, for a backend that can only compare whole
+   * branches. Null for the built-in backends, which judge each field by the
+   * `before` it was edited from — so nothing on the page waits for GitHub.
+   */
   readonly baseSha: string | null
 }
 
@@ -37,6 +44,7 @@ export type ChangeKind =
   | 'image'
   | 'item-create'
   | 'item-delete'
+  | 'item-rename'
   | 'item-draft'
   | 'item-reorder'
 
@@ -45,8 +53,10 @@ export interface FieldChange {
   readonly scope: string
   readonly locale: string
   readonly field: string
-  readonly before: string | null
-  readonly after: string
+  /** What the client was looking at when they edited; decides what is a conflict. */
+  readonly before: FieldValue
+  /** Null clears the field. */
+  readonly after: FieldValue
 }
 
 export interface ImageChange {
@@ -63,6 +73,11 @@ export interface ImageChange {
   readonly alt: string
   /** Base64 payload, committed alongside the YAML in a single commit. */
   readonly data: string
+  /**
+   * Commits the bytes and leaves the YAML alone. For an image whose node already
+   * travels inside another change — a list entry — where `field` is only a name.
+   */
+  readonly uploadOnly?: boolean
 }
 
 export interface ItemCreateChange {
@@ -70,7 +85,7 @@ export interface ItemCreateChange {
   readonly collection: string
   readonly locale: string
   readonly slug: string
-  readonly values: Readonly<Record<string, unknown>>
+  readonly values: ValueRecord
 }
 
 export interface ItemDeleteChange {
@@ -78,6 +93,18 @@ export interface ItemDeleteChange {
   readonly collection: string
   readonly locale: string
   readonly slug: string
+}
+
+/**
+ * Gives an item a new address. Its images move with it. Other changes in the
+ * same publish may name the item by either address.
+ */
+export interface ItemRenameChange {
+  readonly kind: 'item-rename'
+  readonly collection: string
+  readonly locale: string
+  readonly slug: string
+  readonly nextSlug: string
 }
 
 export interface ItemDraftChange {
@@ -93,6 +120,7 @@ export interface ItemReorderChange {
   readonly kind: 'item-reorder'
   readonly collection: string
   readonly locale: string
+  /** Empty means back to automatic order: every manual position is removed. */
   readonly order: readonly string[]
 }
 
@@ -101,13 +129,26 @@ export type Change =
   | ImageChange
   | ItemCreateChange
   | ItemDeleteChange
+  | ItemRenameChange
   | ItemDraftChange
   | ItemReorderChange
 
 export interface PublishRequest {
   readonly changes: readonly Change[]
   readonly baseSha: string | null
+  /** Subject line of the commit. Attribution is always added by the server. */
   readonly message?: string
+}
+
+/** Something that changed on the branch after the client started editing it. */
+export interface PublishConflict {
+  /** A page scope, or an item's scope such as `_collections/posts/hello`. */
+  readonly scope: string
+  readonly locale: string
+  /** Null when the whole item is concerned: it no longer exists. */
+  readonly field: string | null
+  /** What is there now; null when nothing is. */
+  readonly theirs: FieldValue
 }
 
 export interface PublishResult {
@@ -116,4 +157,60 @@ export interface PublishResult {
   readonly url?: string
   readonly error?: string
   readonly code?: string
+  /** Sent with `STALE_BASE`. */
+  readonly conflicts?: readonly PublishConflict[]
+}
+
+export interface StudioField {
+  /** Dot path within the page. */
+  readonly field: string
+  readonly label: string
+  /** Null when the value is too structured to edit here; `locked` is then true. */
+  readonly schema: FieldSchema | null
+  /** The value a visitor sees, so an inherited one is filled in. Null when empty. */
+  readonly value: FieldValue
+  /** True when `value` comes from the default locale because this one has none. */
+  readonly inherited: boolean
+  readonly locked: boolean
+}
+
+export interface StudioPage {
+  readonly scope: string
+  readonly label: string
+  /** Null for site-wide content, which has no page of its own. */
+  readonly href: string | null
+  readonly fields: readonly StudioField[]
+}
+
+export interface StudioItem {
+  readonly slug: string
+  readonly title: string
+  readonly status: 'live' | 'hidden'
+  readonly href: string | null
+  readonly order: number | null
+  /** Field values without the reserved `_` keys, inherited ones filled in. */
+  readonly values: ValueRecord
+  /** Dot paths whose value comes from the default locale. */
+  readonly inherited: readonly string[]
+  /** Dot paths the item's own `_locked` list covers. */
+  readonly locked: readonly string[]
+  /** False when the item exists only in the default locale so far. */
+  readonly translated: boolean
+}
+
+export interface StudioCollection extends EditorCollection {
+  readonly orderBy: OrderBy | null
+  /** True once any item has a manual position, which then decides the order. */
+  readonly manualOrder: boolean
+  /** In the order the site shows them. */
+  readonly items: readonly StudioItem[]
+}
+
+/** Everything the one-place overview needs, in a single request. */
+export interface StudioIndex {
+  readonly locale: string
+  /** Commit the values were read at; null when the backend has none. */
+  readonly sha: string | null
+  readonly pages: readonly StudioPage[]
+  readonly collections: readonly StudioCollection[]
 }

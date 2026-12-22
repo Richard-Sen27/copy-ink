@@ -391,6 +391,28 @@ describe('EditorRoot publishing', () => {
     expect(changeset.isEmpty).toBe(true)
   })
 
+  it('builds the next publish on the one before it', async () => {
+    const user = userEvent.setup()
+    const { api, calls } = makeApi()
+    const changeset = new Changeset()
+
+    await editOnce(changeset, api)
+    await user.click(screen.getByRole('button', { name: 'Publish' }))
+    await screen.findByText('Published — live in about 2 minutes.')
+
+    await user.click(document.querySelector('[data-copy-field]')!)
+    const input = await screen.findByLabelText('heroTitle')
+    await user.type(input, ' again')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await user.click(screen.getByRole('button', { name: 'Publish' }))
+    await waitFor(() => expect(calls.filter((call) => call.url.includes('/publish'))).toHaveLength(2))
+
+    const last = calls.filter((call) => call.url.includes('/publish')).at(-1)!
+    expect(JSON.parse(await last.text()).baseSha).toBe('abc')
+    // The value being edited was read again, not remembered from before.
+    expect(calls.filter((call) => call.url.includes('/content'))).toHaveLength(2)
+  })
+
   it('clears the dirty markers after publishing', async () => {
     const user = userEvent.setup()
     const { api } = makeApi()

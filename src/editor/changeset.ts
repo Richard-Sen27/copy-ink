@@ -1,3 +1,4 @@
+import { valuesEqual, type FieldValue } from '../core/fields.js'
 import type {
   Change,
   FieldChange,
@@ -16,6 +17,8 @@ const deleteKey = (collection: string, locale: string, slug: string): string =>
   `item-delete:${locale}:${collection}:${slug}`
 const draftKey = (collection: string, locale: string, slug: string): string =>
   `item-draft:${locale}:${collection}:${slug}`
+const renameKey = (collection: string, locale: string, slug: string): string =>
+  `item-rename:${locale}:${collection}:${slug}`
 const reorderKey = (collection: string, locale: string): string =>
   `item-reorder:${locale}:${collection}`
 
@@ -49,12 +52,12 @@ export class Changeset {
     scope: string
     locale: string
     field: string
-    before: string | null
-    after: string
+    before: FieldValue
+    after: FieldValue
   }): void {
     const key = fieldKey(input.scope, input.locale, input.field)
 
-    if ((input.before ?? '') === input.after) this.changes.delete(key)
+    if (valuesEqual(input.before, input.after)) this.changes.delete(key)
     else this.changes.set(key, { kind: 'field', ...input })
 
     this.emit()
@@ -66,7 +69,13 @@ export class Changeset {
   }
 
   setImage(input: Omit<ImageChange, 'kind'>): void {
-    this.changes.set(imageKey(input.scope, input.locale, input.field), { kind: 'image', ...input })
+    // An upload that only accompanies another change is told apart by its file:
+    // its `field` is a position in a list, which moves.
+    const key = input.uploadOnly
+      ? `upload:${input.path}`
+      : imageKey(input.scope, input.locale, input.field)
+
+    this.changes.set(key, { kind: 'image', ...input })
     this.emit()
   }
 
@@ -103,6 +112,19 @@ export class Changeset {
         slug,
       })
     }
+
+    this.emit()
+  }
+
+  /**
+   * Gives an existing item a new address. `slug` stays the one it is published
+   * under; naming that again drops the rename.
+   */
+  renameItem(collection: string, locale: string, slug: string, nextSlug: string): void {
+    const key = renameKey(collection, locale, slug)
+
+    if (slug === nextSlug) this.changes.delete(key)
+    else this.changes.set(key, { kind: 'item-rename', collection, locale, slug, nextSlug })
 
     this.emit()
   }

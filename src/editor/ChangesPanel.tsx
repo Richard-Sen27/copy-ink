@@ -1,3 +1,4 @@
+import { previewValue, type FieldValue } from '../core/fields.js'
 import { markdownToPlainText } from '../rich/markdown.js'
 import type { Change } from './types.js'
 
@@ -22,6 +23,11 @@ function describe(change: Change): { title: string; where: string } {
       return { title: `New item “${change.slug}”`, where: `${change.locale} · ${change.collection}` }
     case 'item-delete':
       return { title: `Delete “${change.slug}”`, where: `${change.locale} · ${change.collection}` }
+    case 'item-rename':
+      return {
+        title: `Rename “${change.slug}” to “${change.nextSlug}”`,
+        where: `${change.locale} · ${change.collection}`,
+      }
     case 'item-draft':
       return {
         title: change.draft ? `Hide “${change.slug}”` : `Publish “${change.slug}”`,
@@ -32,8 +38,8 @@ function describe(change: Change): { title: string; where: string } {
   }
 }
 
-function preview(value: string): string {
-  const flat = markdownToPlainText(value) || value.replace(/\s+/g, ' ').trim()
+function preview(value: FieldValue): string {
+  const flat = (typeof value === 'string' && markdownToPlainText(value)) || previewValue(value)
   return flat.length > 160 ? `${flat.slice(0, 157)}…` : flat
 }
 
@@ -67,7 +73,7 @@ export function ChangesPanel(props: ChangesPanelProps): React.ReactNode {
 
               {change.kind === 'field' ? (
                 <div className="ci-diff">
-                  {change.before ? (
+                  {previewValue(change.before) !== '' ? (
                     <div className="ci-diff-before">{preview(change.before)}</div>
                   ) : (
                     <div className="ci-note">(was empty)</div>

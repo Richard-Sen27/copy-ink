@@ -200,3 +200,44 @@ describe('Changeset observation', () => {
     })
   })
 })
+
+describe('Changeset values and items', () => {
+  it('compares structured values by content', () => {
+    const changeset = new Changeset()
+    changeset.setField({ ...field(), before: ['a', 'b'], after: ['a', 'b', 'c'] })
+    expect(changeset.size).toBe(1)
+
+    changeset.setField({ ...field(), before: ['a', 'b'], after: ['a', 'b'] })
+    expect(changeset.isEmpty).toBe(true)
+  })
+
+  it('drops a rename back to the original address', () => {
+    const changeset = new Changeset()
+    changeset.renameItem('posts', 'en', 'old', 'new')
+    expect(changeset.list()).toEqual([
+      { kind: 'item-rename', collection: 'posts', locale: 'en', slug: 'old', nextSlug: 'new' },
+    ])
+
+    changeset.renameItem('posts', 'en', 'old', 'old')
+    expect(changeset.isEmpty).toBe(true)
+  })
+
+  it('keeps uploads for a list apart by file, not by position', () => {
+    const changeset = new Changeset()
+    const upload = {
+      scope: 'about',
+      locale: 'en',
+      field: 'gallery.0',
+      before: null,
+      filename: 'a.png',
+      width: 1,
+      height: 1,
+      alt: '',
+      data: 'x',
+      uploadOnly: true,
+    }
+    changeset.setImage({ ...upload, path: 'content/about/a.png' })
+    changeset.setImage({ ...upload, path: 'content/about/b.png' })
+    expect(changeset.size).toBe(2)
+  })
+})

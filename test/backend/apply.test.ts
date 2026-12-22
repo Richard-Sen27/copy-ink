@@ -93,7 +93,7 @@ describe('buildFileChanges for images', () => {
     width: 900,
     height: 500,
     alt: 'A new photo',
-    data: 'QUJD',
+    data: 'iVBORw0KGgoAAAANSUhEUg==',
   }
 
   it('commits the image and the YAML that references it together', () => {
@@ -106,7 +106,7 @@ describe('buildFileChanges for images', () => {
 
     expect(binary.path).toBe('public/content/about/new-hero.png')
     expect(binary.encoding).toBe('base64')
-    expect(binary.content).toBe('QUJD')
+    expect(binary.content).toBe('iVBORw0KGgoAAAANSUhEUg==')
 
     expect(parseContent(yaml.content!).aboutImg).toEqual({
       _type: 'image',

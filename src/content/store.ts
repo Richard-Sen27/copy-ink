@@ -162,7 +162,10 @@ export class ContentStore {
   }
 
   collection(name: string): ResolvedCollection {
-    const collection = this.config.collections[name]
+    // Own keys only: `constructor` is on every object, and is not a collection.
+    const collection = Object.hasOwn(this.config.collections, name)
+      ? this.config.collections[name]
+      : undefined
     if (!collection) {
       throw new CopyInkError('UNKNOWN_COLLECTION', `Collection "${name}" is not declared in config.`, {
         collection: name,
@@ -290,8 +293,26 @@ export class ContentStore {
     return contentWritePath(this.fs, this.localeRoot(locale), normaliseScope(scope))
   }
 
+  /** An item's file, preferring one that exists under the `.yaml` spelling. */
   collectionItemPath(name: string, slug: string, locale: string): string {
-    return join(this.collectionDir(name, locale), `${slug}.yml`)
+    const dir = this.collectionDir(name, locale)
+    const path = join(dir, `${slug}.yml`)
+    const alternative = join(dir, `${slug}.yaml`)
+    return !this.fs.exists(path) && this.fs.exists(alternative) ? alternative : path
+  }
+
+  /** The collection item a scope addresses, or null when it is a page. */
+  itemForScope(scope: string): { readonly collection: string; readonly slug: string } | null {
+    for (const collection of Object.values(this.config.collections)) {
+      if (!scope.startsWith(`${collection.path}/`)) continue
+      const slug = scope.slice(collection.path.length + 1)
+      if (slug !== '' && !slug.includes('/')) return { collection: collection.name, slug }
+    }
+    return null
+  }
+
+  isDirectory(path: string): boolean {
+    return this.fs.isDirectory(path)
   }
 
   /** Files inside a scope's image mirror, as public-relative paths. */
