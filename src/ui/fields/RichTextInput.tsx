@@ -81,6 +81,7 @@ export function RichTextInput(props: InputProps<RichTextField>): React.ReactNode
             {...pane}
             hidden={!formatted}
             autoFocus={props.autoFocus}
+            cursorAt={props.cursorAt}
             focusRef={focus}
             onUnsupported={() => setFormattable(false)}
             onSource={() => show('markdown')}

@@ -26,6 +26,7 @@ export interface PaneProps {
 export interface FormattedPaneProps extends PaneProps {
   /** Kept while the Markdown is showing, so that undo reaches back past it. */
   readonly hidden: boolean
+  readonly cursorAt?: number
   readonly focusRef: React.RefObject<(() => void) | null>
   readonly onUnsupported: () => void
   readonly onSource: () => void
@@ -57,7 +58,7 @@ export function FormattedPane(props: FormattedPaneProps): React.ReactNode {
     })
     view.current = created
     latest.current.focusRef.current = () => created.focus()
-    if (latest.current.autoFocus && !latest.current.disabled) created.focus('end')
+    if (latest.current.autoFocus && !latest.current.disabled) created.focus(latest.current.cursorAt ?? 0)
     return () => {
       created.destroy()
       view.current = null
@@ -97,49 +98,51 @@ export function FormattedPane(props: FormattedPaneProps): React.ReactNode {
 
   return (
     <div hidden={hidden} className="ci-rich-formatted">
-      <div className="ci-rich-bar">
-        <Toolbar
-          tools={TOOLS}
-          label={label}
-          controls={id}
-          active={status.active}
-          unavailable={unavailable}
-          disabled={disabled}
-          onRun={run}
-        />
-        {props.toggle}
-      </div>
-
-      {spot ? (
-        <LinkForm
-          id={id}
-          target={spot}
-          onApply={(words, href) => {
-            setSpot(null)
-            view.current?.setLink(spot, words, href)
-          }}
-          onRemove={() => {
-            setSpot(null)
-            view.current?.removeLink(spot)
-          }}
-          onCancel={() => {
-            setSpot(null)
-            view.current?.focus()
-          }}
-        />
-      ) : disabled ? null : (
-        <div onMouseDown={(event) => event.preventDefault()}>
-          {context}
-          {status.href ? (
-            <div className="ci-rich-context">
-              <span className="ci-rich-address">{status.href}</span>
-              <Button size="sm" variant="ghost" onClick={() => run('link')}>
-                {copy.rich.changeLink}
-              </Button>
-            </div>
-          ) : null}
+      <div className="ci-rich-head">
+        <div className="ci-rich-bar">
+          <Toolbar
+            tools={TOOLS}
+            label={label}
+            controls={id}
+            active={status.active}
+            unavailable={unavailable}
+            disabled={disabled}
+            onRun={run}
+          />
+          {props.toggle}
         </div>
-      )}
+
+        {spot ? (
+          <LinkForm
+            id={id}
+            target={spot}
+            onApply={(words, href) => {
+              setSpot(null)
+              view.current?.setLink(spot, words, href)
+            }}
+            onRemove={() => {
+              setSpot(null)
+              view.current?.removeLink(spot)
+            }}
+            onCancel={() => {
+              setSpot(null)
+              view.current?.focus()
+            }}
+          />
+        ) : disabled ? null : (
+          <div onMouseDown={(event) => event.preventDefault()}>
+            {context}
+            {status.href ? (
+              <div className="ci-rich-context">
+                <span className="ci-rich-address">{status.href}</span>
+                <Button size="sm" variant="ghost" onClick={() => run('link')}>
+                  {copy.rich.changeLink}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
 
       <div
         ref={ref}

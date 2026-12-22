@@ -81,29 +81,31 @@ export function MarkdownPane(props: PaneProps): React.ReactNode {
 
   return (
     <>
-      <div className="ci-rich-bar">
-        <Toolbar tools={MARKDOWN_TOOLS} label={label} controls={id} active={active} disabled={disabled} onRun={run} />
-        {props.toggle}
-      </div>
+      <div className="ci-rich-head">
+        <div className="ci-rich-bar">
+          <Toolbar tools={MARKDOWN_TOOLS} label={label} controls={id} active={active} disabled={disabled} onRun={run} />
+          {props.toggle}
+        </div>
 
-      {linkForm ? (
-        <LinkForm
-          id={id}
-          target={linkForm.target}
-          onApply={(words, href) => {
-            setLinkForm(null)
-            write(setLink(linkForm.state, linkForm.target, words, href))
-          }}
-          onRemove={() => {
-            setLinkForm(null)
-            write(removeLink(linkForm.state, linkForm.target))
-          }}
-          onCancel={() => {
-            setLinkForm(null)
-            ref.current?.focus()
-          }}
-        />
-      ) : null}
+        {linkForm ? (
+          <LinkForm
+            id={id}
+            target={linkForm.target}
+            onApply={(words, href) => {
+              setLinkForm(null)
+              write(setLink(linkForm.state, linkForm.target, words, href))
+            }}
+            onRemove={() => {
+              setLinkForm(null)
+              write(removeLink(linkForm.state, linkForm.target))
+            }}
+            onCancel={() => {
+              setLinkForm(null)
+              ref.current?.focus()
+            }}
+          />
+        ) : null}
+      </div>
 
       <div className="ci-rich-panes">
         <textarea

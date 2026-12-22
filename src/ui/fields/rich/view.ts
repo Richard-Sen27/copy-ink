@@ -171,14 +171,32 @@ export class RichView {
     return true
   }
 
-  focus(where: 'end' | 'here' = 'here'): void {
-    if (where === 'end') {
-      const last = this.state.doc.lines.length - 1
-      this.state = { ...this.state, range: caret(last, this.state.doc.lines[last]!.text.length) }
-    }
+  /** With a number, the cursor goes behind that many letters. */
+  focus(letters?: number): void {
+    if (letters !== undefined) this.state = { ...this.state, range: this.behind(letters) }
     this.element.focus({ preventScroll: true })
     this.select()
-    this.reveal()
+    this.reveal(letters !== undefined)
+    this.report()
+  }
+
+  private behind(letters: number): Range {
+    let left = letters
+    const count = (text: string): number => text.replace(/\s/g, '').length
+    for (const [index, line] of this.state.doc.lines.entries()) {
+      if (!isText(line)) {
+        left -= count(this.elements.get(line.id)!.firstElementChild?.textContent ?? '')
+        if (left < 0) return caret(index, 0)
+        continue
+      }
+      for (const [at, cell] of line.text.entries()) {
+        // A click right behind the last letter of a line belongs to that line.
+        if (left <= 0) return caret(index, at)
+        left -= count(cell.shows ?? (cell.char === OBJECT ? '' : cell.char))
+      }
+      if (left <= 0 && line.text.length > 0) return caret(index, line.text.length)
+    }
+    return caret(0, 0)
   }
 
   run(command: RichCommand): void {
@@ -415,7 +433,7 @@ export class RichView {
   }
 
   /** Browsers scroll along while typing, but not when the cursor is put somewhere. */
-  private reveal(): void {
+  private reveal(opening = false): void {
     if (!this.focused) return
     const line = this.state.doc.lines[this.state.range.head.line]!
     const element = this.elements.get(line.id)!
@@ -432,9 +450,13 @@ export class RichView {
       if (!isRoot && !/auto|scroll/.test(style.overflowY)) continue
       const box = parent.getBoundingClientRect()
       const [from, to] = isRoot ? [0, window.visualViewport?.height ?? window.innerHeight] : [box.top, box.bottom]
-      const upper = from + (parseFloat(style.scrollPaddingTop) || 0) + 8
+      // The toolbar stays at the top while the page scrolls beneath it.
+      const bar = parent === this.element ? 0 : (this.element.parentElement?.firstElementChild?.clientHeight ?? 0)
+      const upper = from + (parseFloat(style.scrollPaddingTop) || 0) + bar + 8
       const lower = to - (parseFloat(style.scrollPaddingBottom) || 0) - 8
-      const by = top < upper ? top - upper : bottom > lower ? bottom - lower : 0
+      const outside = top < upper || bottom > lower
+      // Opening a text somewhere in the middle shows what comes before as well.
+      const by = !outside ? 0 : opening ? top - upper - (lower - upper) / 3 : top < upper ? top - upper : bottom - lower
       if (by === 0) continue
       const before = parent.scrollTop
       parent.scrollTop += by

@@ -48,6 +48,7 @@ export function needsRoom(schema: FieldSchema, value: FieldValue): boolean {
 export interface FieldEditorProps {
   /** Looked up again on every render: the page may have replaced its elements. */
   field: PageField
+  cursorAt?: number
   onClose: () => void
 }
 
@@ -127,7 +128,8 @@ export function FieldEditor(props: FieldEditorProps): React.ReactNode {
   const editable = loaded && session.ready
   useEffect(() => {
     const active = editable ? deepActiveElement() : null
-    if (active instanceof HTMLTextAreaElement) active.setSelectionRange(active.value.length, active.value.length)
+    // A long text would open at its end, far from where it was clicked.
+    if (active instanceof HTMLTextAreaElement && schema.type !== 'richtext') active.setSelectionRange(active.value.length, active.value.length)
   }, [editable])
 
   const body = problem && !loaded ? (
@@ -148,6 +150,7 @@ export function FieldEditor(props: FieldEditorProps): React.ReactNode {
         locked={info?.locked}
         error={pending ? error : null}
         autoFocus
+        cursorAt={props.cursorAt}
         onChange={(next) => set(coerceValue(schema, next))}
         onSubmit={finish}
       />

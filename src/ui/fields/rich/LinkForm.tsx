@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, IconButton } from '../../Button.js'
 import { copy } from '../../copy.js'
+import { useFocusScope } from '../../focus.js'
 import { describedBy } from '../Field.js'
 import { normaliseAddress } from '../markdown-commands.js'
 
@@ -17,6 +18,10 @@ export function LinkForm({ id, target, onApply, onRemove, onCancel }: LinkFormPr
   const [href, setHref] = useState(target.href)
   const [problem, setProblem] = useState(false)
 
+  // Escape closes this, not the dialog around it and everything written there.
+  const ref = useRef<HTMLDivElement | null>(null)
+  useFocusScope(ref, { active: true, trap: false, onEscape: onCancel })
+
   const apply = (): void => {
     const address = normaliseAddress(href)
     if (address === null) setProblem(true)
@@ -25,6 +30,7 @@ export function LinkForm({ id, target, onApply, onRemove, onCancel }: LinkFormPr
 
   return (
     <div
+      ref={ref}
       className="ci-link-form"
       role="group"
       aria-label={copy.rich.link}

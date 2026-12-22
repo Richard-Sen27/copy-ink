@@ -30,8 +30,8 @@ export const TOOLS: readonly Tool[] = [
   { command: 'bold', icon: 'bold', keys: 'B' },
   { command: 'italic', icon: 'italic', keys: 'I' },
   { command: 'link', icon: 'link', keys: 'K' },
-  { command: 'heading', text: 'H1', keys: 'Alt+1', startsGroup: true },
-  { command: 'subheading', text: 'H2', keys: 'Alt+2' },
+  { command: 'heading', text: copy.rich.heading, keys: 'Alt+1', startsGroup: true },
+  { command: 'subheading', text: copy.rich.subheading, keys: 'Alt+2' },
   { command: 'bullets', icon: 'list', keys: 'Shift+8', startsGroup: true },
   { command: 'numbers', icon: 'list-ordered', keys: 'Shift+7' },
   { command: 'quote', icon: 'quote', keys: 'Shift+9' },
@@ -104,12 +104,12 @@ export function Toolbar(props: ToolbarProps): React.ReactNode {
         }
 
         return (
-          <div key={tool.command} style={{ display: 'contents' }}>
+          <div key={tool.command} style={{ display: 'contents' }} data-tool={tool.command}>
             {tool.startsGroup ? <span className="ci-rich-sep" /> : null}
             {tool.icon ? (
               <IconButton {...shared} icon={tool.icon} label={name} />
             ) : (
-              <Button {...shared} variant="ghost" aria-label={name} data-icon-only="">
+              <Button {...shared} variant="ghost" aria-label={name} data-words="">
                 <span aria-hidden="true">{tool.text}</span>
               </Button>
             )}

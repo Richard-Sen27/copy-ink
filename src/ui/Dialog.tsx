@@ -80,6 +80,25 @@ function OpenSurface(props: SurfaceProps): React.ReactNode {
 
   useEffect(lockScroll, [])
 
+  // The keyboard of a phone covers the page instead of making it smaller.
+  useEffect(() => {
+    const visual = window.visualViewport
+    const overlay = ref.current?.parentElement
+    if (!visual || !overlay) return
+    const fit = (): void => {
+      const covered = visual.scale > 1.01 ? 0 : window.innerHeight - visual.height - visual.offsetTop
+      overlay.style.bottom = covered > 60 ? `${covered}px` : ''
+      overlay.style.top = covered > 60 ? `${visual.offsetTop}px` : ''
+    }
+    fit()
+    visual.addEventListener('resize', fit)
+    visual.addEventListener('scroll', fit)
+    return () => {
+      visual.removeEventListener('resize', fit)
+      visual.removeEventListener('scroll', fit)
+    }
+  }, [])
+
   return (
     <div
       className="ci-overlay"

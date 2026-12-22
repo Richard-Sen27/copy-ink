@@ -134,4 +134,37 @@ describe('formatted text field', () => {
     expect(text.getAttribute('contenteditable')).toBe('false')
     expect(text.getAttribute('aria-disabled')).toBe('true')
   })
+
+  it('opens where the page was clicked, or at the start', () => {
+    const place = (cursorAt?: number): [string | undefined, number] => {
+      cleanup()
+      render(
+        <RichTextInput
+          id="field"
+          label="Text"
+          schema={{ type: 'richtext' }}
+          value={'## One two\n\n- three **four**\n'}
+          onChange={vi.fn()}
+          context={{ allowedHosts: [], maxUploadBytes: 0, imageUrl: (src) => src, onUpload: vi.fn() }}
+          autoFocus
+          cursorAt={cursorAt}
+        />,
+      )
+      const { anchorNode, anchorOffset } = document.getSelection()!
+      return [anchorNode?.textContent ?? undefined, anchorOffset]
+    }
+    expect(place()).toEqual(['One two', 0])
+    expect(place(4)).toEqual(['One two', 5])
+    expect(place(6)).toEqual(['One two', 7])
+    expect(place(13)).toEqual(['four', 2])
+    expect(place(99)).toEqual(['One two', 0])
+  })
+
+  it('closes the link form with Escape, and only that', () => {
+    const { select } = setup('one')
+    select('one', 1)
+    press('Link')
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Web address or email' }), { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Link' })).toBeNull()
+  })
 })

@@ -46,6 +46,8 @@ export interface OpenRequest {
   readonly field: PageField
   /** The link or button the text sits in, which a click could have meant instead. */
   readonly control: HTMLElement | null
+  /** Where in a rich text the click was, see `FieldInputProps.cursorAt`. */
+  readonly cursorAt?: number
 }
 
 export interface PageLayerOptions {
@@ -54,6 +56,32 @@ export interface PageLayerOptions {
   readonly session: EditorSession
   readonly onOpen: (request: OpenRequest) => void
   readonly onLocked: () => void
+}
+
+type CaretDocument = Document & {
+  caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+  caretRangeFromPoint?: (x: number, y: number) => Range | null
+}
+
+/** Counts the letters of a rich text in front of the pointer. */
+function lettersBefore({ clientX: x, clientY: y, target }: MouseEvent): number | undefined {
+  const page = document as CaretDocument
+  const position = page.caretPositionFromPoint?.(x, y)
+  const range = position ? null : page.caretRangeFromPoint?.(x, y)
+  const node = position?.offsetNode ?? range?.startContainer
+  const anchor = (target as Element).closest(ANCHOR_SELECTOR)
+  if (!node || !anchor?.contains(node)) return undefined
+
+  let count = 0
+  const letters = (text: string): number => text.replace(/\s/g, '').length
+  const texts = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text
+    if (text === node) return count + letters(text.data.slice(0, position?.offset ?? range?.startOffset))
+    if (node.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING) return count
+    count += letters(text.data)
+  }
+  return count
 }
 
 const CONTROLS = 'a[href], button, summary, label, [role="button"]:not([data-copy-field])'
@@ -509,7 +537,7 @@ export class PageLayer {
 
     event.preventDefault()
     event.stopPropagation()
-    this.options.onOpen({ field, control })
+    this.options.onOpen({ field, control, cursorAt: field.anchor.kind === 'rich' ? lettersBefore(event) : undefined })
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {

@@ -41,6 +41,11 @@ export interface FieldInputProps {
   /** Disabled, with the reason: the developer said so. */
   locked?: boolean
   autoFocus?: boolean
+  /**
+   * Where a rich text puts the cursor on `autoFocus`: behind this many letters,
+   * blanks not counted, as those differ between Markdown and what is rendered.
+   */
+  cursorAt?: number
   /** Enter in a one-line field, or Ctrl/Cmd+Enter in any text field. */
   onSubmit?: () => void
 }

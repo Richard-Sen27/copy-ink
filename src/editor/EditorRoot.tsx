@@ -204,7 +204,7 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
         onNavigate={navigate}
       />
 
-      {current ? <FieldEditor key={spotKey(current)} field={current} onClose={() => setOpen(null)} /> : null}
+      {current ? <FieldEditor key={spotKey(current)} field={current} cursorAt={open?.cursorAt} onClose={() => setOpen(null)} /> : null}
 
       {choosing ? (
         <Popover
@@ -220,7 +220,7 @@ export function EditorRoot({ host, pathname, router }: EditorRootProps): React.R
               icon="edit"
               onClick={() => {
                 setChoosing(null)
-                setOpen({ field: choosing.field, control: null })
+                setOpen({ ...choosing, control: null })
               }}
             >
               {choosing.field.anchor.kind === 'text' && !choosing.field.anchor.formatted ? words.editText : words.editThis(choosing.field.label)}
