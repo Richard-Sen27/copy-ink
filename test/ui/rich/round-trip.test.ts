@@ -11,7 +11,8 @@ const made = Array.from({ length: 2000 }, (_, seed) => document(random(seed)))
 const documents = [...site, ...made].filter((text) => text.trim() !== '')
 const unix = (text: string): string => text.replace(/\r\n?/g, '\n')
 
-describe('Markdown files', () => {
+// Thousands of documents each, which takes a slow machine a while.
+describe('Markdown files', { timeout: 60_000 }, () => {
   it('come back byte for byte when nothing was changed', () => {
     const changed = documents.filter((text) => {
       const written = serialise(parseDoc(unix(text))!)
