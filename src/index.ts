@@ -23,7 +23,7 @@ export { CopyInkProvider, useCopy } from './components/provider.js'
 export type { CopyAccessor, CopySnapshot } from './components/provider.js'
 
 export type { CopyPageProps } from './components/CopyPage.js'
-export type { CopyProps } from './components/Copy.js'
+export type { CopyFormat, CopyProps } from './components/Copy.js'
 export type { CopyRichProps } from './components/CopyRich.js'
 export type { CopyEachProps } from './components/CopyEach.js'
 export type { CopyImageNodeProps, CopyImageProps } from './components/CopyImage.js'
@@ -46,6 +46,7 @@ export type {
   KnownLocale,
   KnownScope,
   ListEntry,
+  ValueOf,
 } from './types/registry.js'
 
 export { CopyInkError, isCopyInkError } from './core/errors.js'

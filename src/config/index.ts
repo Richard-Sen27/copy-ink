@@ -49,6 +49,8 @@ export interface BooleanField extends FieldCommon {
 
 export interface SelectOption {
   label: string
+  /** The label in other languages, by locale: `{ de: 'Brennen' }`. */
+  labels?: Readonly<Record<string, string>>
   value: string
 }
 

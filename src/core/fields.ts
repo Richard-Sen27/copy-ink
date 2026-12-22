@@ -44,12 +44,37 @@ export function labelFor(key: string, schema?: { readonly label?: string } | nul
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
-export function optionsOf(schema: FieldSchema | null | undefined): SelectOption[] {
+/** A select's options. With a locale, each carries just the label for that one. */
+export function optionsOf(schema: FieldSchema | null | undefined, locale?: string): SelectOption[] {
   if (schema?.type !== 'select') return []
 
-  return schema.options.map((option) =>
-    typeof option === 'string' ? { label: option, value: option } : option,
-  )
+  return schema.options.map((option) => {
+    if (typeof option === 'string') return { label: option, value: option }
+    if (locale === undefined) return option
+
+    const { value, label, labels } = option
+    return { value, label: (labels && Object.hasOwn(labels, locale) && labels[locale]) || label }
+  })
+}
+
+/** The schema as somebody editing one language should see it. */
+export function localiseSchema<Schema extends FieldSchema>(schema: Schema, locale: string): Schema {
+  if (schema.type === 'select') return { ...schema, options: optionsOf(schema, locale) }
+  if (schema.type !== 'list') return schema
+
+  return {
+    ...schema,
+    of: 'fields' in schema.of
+      ? { fields: localiseFields(schema.of.fields, locale) }
+      : localiseSchema(schema.of, locale),
+  }
+}
+
+export function localiseFields(
+  fields: Readonly<Record<string, FieldSchema>>,
+  locale: string,
+): Record<string, FieldSchema> {
+  return Object.fromEntries(Object.entries(fields).map(([key, schema]) => [key, localiseSchema(schema, locale)]))
 }
 
 /** The schema of a list's items: one value each, or a group of named fields. */

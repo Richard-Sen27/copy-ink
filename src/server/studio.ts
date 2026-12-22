@@ -9,6 +9,7 @@ import {
   isReservedKey,
   labelFor,
   leafPaths,
+  localiseFields,
   readPath,
   type FieldValue,
 } from '../core/fields.js'
@@ -90,7 +91,7 @@ function studioPage(
   components: ReadonlyMap<string, ManifestEntry['component']>,
 ): StudioPage {
   const { pages, defaultLocale } = runtime.config
-  const declared = Object.hasOwn(pages, scope) ? pages[scope]!.fields : {}
+  const declared = Object.hasOwn(pages, scope) ? localiseFields(pages[scope]!.fields, locale) : {}
   const content = store.readWithFallback(scope, locale)
   const data = content?.data ?? {}
   const inherited = new Set(inheritedPaths(data, content?.own ?? null))
@@ -180,7 +181,7 @@ function studioCollection(
     slugFrom: collection.slugFrom,
     path: collection.path,
     route,
-    fields: collection.fields,
+    fields: localiseFields(collection.fields, locale),
     orderBy: collection.orderBy,
     manualOrder: items.some((item) => item.order !== null),
     items,

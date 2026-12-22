@@ -1,5 +1,5 @@
 import type { ImageNode } from '../../src/core/images.js'
-import type { KnownField, KnownScope, ListEntry } from '../../src/types/registry.js'
+import type { KnownField, KnownScope, ListEntry, ValueOf } from '../../src/types/registry.js'
 
 // With no generated declaration present, every slot widens to `string` so a
 // project without `.copy-ink/copy-ink-env.d.ts` still type-checks.
@@ -49,4 +49,11 @@ export type EntryChecks = [
   Assert<Same<ListEntry<'typed.links', 'elsewhere'>, any>>,
   Assert<Same<ListEntry<'typedTitle'>, any>>,
   Assert<Same<ListEntry<'anything'>, any>>,
+]
+
+// What `<Copy format>` is given.
+export type ValueChecks = [
+  Assert<Same<ValueOf<'typedTitle', ''>, string>>,
+  Assert<Same<ValueOf<'typedTags'>, readonly ('a' | 'b')[]>>,
+  Assert<Same<ValueOf<'anything'>, any>>,
 ]

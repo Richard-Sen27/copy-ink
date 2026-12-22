@@ -5,7 +5,7 @@ import type { CommitResult } from '../backend/types.js'
 import { parseSiteUrl } from '../config/resolve.js'
 import { CopyInkError, isCopyInkError, type CopyInkErrorCode } from '../core/errors.js'
 import { applyListOptions } from '../content/collections.js'
-import { isRecord } from '../core/fields.js'
+import { isRecord, localiseFields } from '../core/fields.js'
 import type { PublishConflict, PublishRequest } from '../editor/types.js'
 import { currentContent } from './current-content.js'
 import { safeReturnPath } from './return-path.js'
@@ -374,7 +374,7 @@ async function collections(request: Request, runtime: CopyInkRuntime, url: URL):
       label: collection.label,
       slugFrom: collection.slugFrom,
       path: collection.path,
-      fields: collection.fields,
+      fields: localiseFields(collection.fields, locale),
     },
     items: items.map((item) => ({
       slug: item.slug,

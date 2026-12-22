@@ -179,6 +179,41 @@ function validateFieldType(where: string, field: FieldSchema, out: Issue[]): voi
   }
 }
 
+/** A label for a language the site does not have is most likely a typo in its name. */
+function validateLabels(
+  where: string,
+  fields: Readonly<Record<string, FieldSchema>> | undefined,
+  locales: ReadonlySet<string>,
+  out: Issue[],
+): void {
+  for (const [key, declared] of Object.entries(fields ?? {})) {
+    const path = `${where}.${key}`
+    let field: FieldSchema = declared
+
+    if (field.type === 'list') {
+      if (field.of && 'fields' in field.of) {
+        validateLabels(path, field.of.fields, locales, out)
+        continue
+      }
+      if (!field.of) continue
+      field = field.of
+    }
+    if (field.type !== 'select') continue
+
+    const known = (field.options ?? []).flatMap((option) =>
+      typeof option === 'string' ? [] : Object.keys(option.labels ?? {}),
+    )
+    for (const locale of new Set(known)) {
+      if (locales.has(locale)) continue
+      out.push(
+        issue('error', 'select-label-locale', `"${path}" has labels for "${locale}", which is not in locales.`, {
+          hint: `Locales: ${[...locales].join(', ')}`,
+        }),
+      )
+    }
+  }
+}
+
 function validatePage(scope: string, page: PageSchema, out: Issue[]): void {
   const name = scope === '' ? '/' : scope
 
@@ -359,9 +394,13 @@ export function validateConfig(config: CopyInkConfig): Issue[] {
 
   for (const [name, collection] of Object.entries(config.collections ?? {})) {
     validateCollection(name, collection, out)
+    validateLabels(name, collection.fields, seen, out)
   }
 
-  for (const [scope, page] of Object.entries(config.pages ?? {})) validatePage(scope, page, out)
+  for (const [scope, page] of Object.entries(config.pages ?? {})) {
+    validatePage(scope, page, out)
+    validateLabels(scope === '' ? '/' : scope, page.fields, seen, out)
+  }
 
   if (config.siteUrl !== undefined && parseSiteUrl(config.siteUrl) === null) {
     out.push(

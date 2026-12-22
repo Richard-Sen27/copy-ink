@@ -179,6 +179,8 @@ export function editorAttributes(
   resolved: ResolvedField,
   field: string,
   kind: 'text' | 'rich' | 'image' | 'list',
+  /** The text on the page came out of a `format`, and is not the value itself. */
+  formatted = false,
 ): Record<string, string> {
   return {
     'data-copy-field': field,
@@ -190,6 +192,7 @@ export function editorAttributes(
     ...(resolved.slug ? { 'data-copy-slug': resolved.slug } : {}),
     ...(resolved.missing ? { 'data-copy-empty': 'true' } : {}),
     ...(resolved.fallback ? { 'data-copy-fallback': resolved.fallback } : {}),
+    ...(formatted ? { 'data-copy-formatted': 'true' } : {}),
     ...(resolved.locked ? { 'data-copy-locked': 'true' } : {}),
   }
 }

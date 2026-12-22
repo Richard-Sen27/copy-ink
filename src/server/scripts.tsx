@@ -1,4 +1,5 @@
 import CopyInkEditorLoader from '../components/editor-loader.js'
+import { localiseFields } from '../core/fields.js'
 import { mirrorDir } from '../core/paths.js'
 import type { EditorBootConfig } from '../editor/types.js'
 import { readCollectionRoutes } from './collection-routes.js'
@@ -47,7 +48,7 @@ export async function editorBootConfig(): Promise<EditorBootConfig | null> {
       slugFrom: collection.slugFrom,
       path: collection.path,
       route: routes[collection.name] ?? null,
-      fields: collection.fields,
+      fields: localiseFields(collection.fields, route.locale),
     })),
     mirrorBases: Object.fromEntries(
       config.locales.map((locale) => [

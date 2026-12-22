@@ -57,6 +57,25 @@ describe('studioIndex pages', () => {
     ])
   })
 
+  it('labels options in the language being edited', () => {
+    const kind = { type: 'select', options: [{ value: 'a', label: 'One', labels: { de: 'Eins' } }] } as const
+    const config: CopyInkConfig = {
+      ...baseConfig,
+      pages: { contact: { fields: { kind } } },
+      collections: { ...baseConfig.collections, things: { path: '_collections/things', slugFrom: 'title', fields: { title: { type: 'text' }, kind } } },
+    }
+    const runtime = createTestRuntime({ config })
+
+    for (const [locale, label] of [['de', 'Eins'], ['en', 'One']] as const) {
+      const index = studioIndex(runtime, { store: runtime.store, sha: null, current: true }, locale)
+      const schemas = [
+        index.pages.find((candidate) => candidate.scope === 'contact')!.fields.find((field) => field.field === 'kind')!.schema,
+        index.collections.find((collection) => collection.name === 'things')!.fields.kind,
+      ]
+      for (const schema of schemas) expect(schema).toEqual({ type: 'select', options: [{ value: 'a', label }] })
+    }
+  })
+
   it('offers what the page renders but no file says yet', () => {
     const entries = [
       entry('Copy.Rich', 'fresh', 'body'),

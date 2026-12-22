@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ContentBackend } from '../../src/backend/types.js'
 import { editorBootConfig } from '../../src/server/scripts.js'
 import { resetServices, setServices } from '../../src/server/services.js'
-import { createTestRuntime, defaultFiles } from '../helpers/runtime.js'
+import { baseConfig, createTestRuntime, defaultFiles } from '../helpers/runtime.js'
 
 const MANIFEST = JSON.stringify({
   version: 1,
@@ -41,6 +41,18 @@ describe('editorBootConfig', () => {
     expect(config?.collections).toEqual([
       expect.objectContaining({ name: 'posts', route: '/blog/[slug]' }),
     ])
+  })
+
+  it('labels options in the language of the page', async () => {
+    const kind = { type: 'select', options: [{ value: 'a', label: 'One', labels: { de: 'Eins' } }] } as const
+    const collections = { things: { path: '_collections/things', slugFrom: 'title', fields: { title: { type: 'text' }, kind } } } as const
+    setServices({ backend })
+    createTestRuntime({ config: { ...baseConfig, collections }, editing: true, path: '/de/about' })
+
+    expect((await editorBootConfig())?.collections[0]?.fields.kind).toEqual({
+      type: 'select',
+      options: [{ value: 'a', label: 'Eins' }],
+    })
   })
 
   it('leaves the route null when nothing has been scanned yet', async () => {

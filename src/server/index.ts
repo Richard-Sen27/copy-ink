@@ -34,6 +34,8 @@ export type { CopyInkRuntime, SetupOptions } from './runtime.js'
 export { getCopy, getItem, getList, getSlugs } from './api.js'
 export type { CopyReader, GetCopyOptions, GetItemOptions, GetListOptions } from './api.js'
 
+export { getOptions } from './options.js'
+export type { GetOptionsRequest, OptionReader } from './options.js'
 export { setCopyLocale } from './request-defaults.js'
 
 export { CopyProvider } from './provider.js'

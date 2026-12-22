@@ -67,6 +67,11 @@ type DeclaredField<Field, Scope> = [Scope] extends [string]
       Field
     >
 
+/** A declared field's value. `any` where nothing declares it, as with `ListEntry`. */
+export type ValueOf<Field, Scope = undefined> = [DeclaredField<Field, Scope>] extends [never]
+  ? any
+  : DeclaredField<Field, Scope>
+
 type EntryOf<List> = List extends readonly (infer Entry)[]
   ? Entry extends ImageNode | string | number | boolean
     ? Entry
