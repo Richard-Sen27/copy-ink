@@ -1,6 +1,7 @@
 import { Copy } from 'copy-ink'
-import { getCopy, getMetadata } from 'copy-ink/server'
-import { formatDate, langOf, optionName, words, type PageProps } from '@/lib/site'
+import { getCopy, getMetadata, getOptions } from 'copy-ink/server'
+import { langOf, type PageProps } from '@/lib/lang'
+import { asDate, words } from '@/lib/site'
 
 export async function generateMetadata({ params }: PageProps) {
   return getMetadata({ scope: 'about/team', locale: await langOf(params) })
@@ -8,18 +9,19 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function TeamPage({ params }: PageProps) {
   const lang = await langOf(params)
-  const page = await getCopy({ scope: 'about/team', locale: lang })
+  const page = await getCopy({ scope: 'about/team' })
   const t = words(lang)
+  const languages = await getOptions({ collection: 'team', field: 'languages' })
 
   return (
-    <>
+    <Copy.Page scope="about/team">
       <header className="page-head">
-        <h1><Copy field="title" scope="about/team" locale={lang} /></h1>
-        <p className="lede"><Copy field="lede" scope="about/team" locale={lang} /></p>
+        <h1><Copy field="title" /></h1>
+        <p className="lede"><Copy field="lede" /></p>
       </header>
 
       <section className="team">
-        <Copy.List collection="team" locale={lang}>
+        <Copy.List collection="team">
           {(person) => (
             <article>
               <div className="frame"><Copy.Image field="photo" sizes="(max-width: 700px) 100vw, 25vw" /></div>
@@ -27,10 +29,10 @@ export default async function TeamPage({ params }: PageProps) {
               <p className="role"><Copy field="role" /></p>
               <p><Copy field="bio" /></p>
               <dl>
-                {person.data.since && <div><dt>{t.since}</dt><dd>{formatDate(lang, person.data.since, 'month')}</dd></div>}
+                {person.data.since && <div><dt>{t.since}</dt><dd><Copy field="since" format={asDate('month')} /></dd></div>}
                 <div>
                   <dt>{t.speaks}</dt>
-                  <dd className="comma-list"><Copy.Each field="languages">{(code) => <span>{optionName(lang, code)}</span>}</Copy.Each></dd>
+                  <dd><Copy field="languages" format={languages.label} /></dd>
                 </div>
               </dl>
             </article>
@@ -40,10 +42,10 @@ export default async function TeamPage({ params }: PageProps) {
 
       {page.raw('hiring.open') === true && (
         <section className="callout">
-          <h2><Copy field="hiring.title" scope="about/team" locale={lang} /></h2>
-          <p><Copy field="hiring.text" scope="about/team" locale={lang} /></p>
+          <h2><Copy field="hiring.title" /></h2>
+          <p><Copy field="hiring.text" /></p>
         </section>
       )}
-    </>
+    </Copy.Page>
   )
 }

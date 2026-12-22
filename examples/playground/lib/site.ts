@@ -1,20 +1,5 @@
-import { notFound } from 'next/navigation'
-
 export type Lang = 'en' | 'de'
 export const LANGS: readonly Lang[] = ['en', 'de']
-
-export interface PageProps {
-  params: Promise<{ lang: string }>
-}
-
-export interface ItemPageProps {
-  params: Promise<{ lang: string; slug: string }>
-}
-
-export async function langOf(params: Promise<{ lang: string }>): Promise<Lang> {
-  const { lang } = await params
-  return lang === 'en' || lang === 'de' ? lang : notFound()
-}
 
 /** An address as content has it, `/work`, in the language of the page it is on. */
 export function href(lang: Lang, path: string): string {
@@ -42,6 +27,16 @@ export function formatNumber(lang: Lang, value: number): string {
   return new Intl.NumberFormat(tag[lang]).format(value)
 }
 
+interface Shown {
+  readonly locale: string
+}
+
+// The same three for `<Copy format>`, which says which language it is for.
+export const asDate = (style: 'long' | 'short' | 'month' = 'long') => (value: string, { locale }: Shown) =>
+  formatDate(locale as Lang, value, style)
+export const asPrice = (value: number, { locale }: Shown) => formatPrice(locale as Lang, value)
+export const asNumber = (value: number, { locale }: Shown) => formatNumber(locale as Lang, value)
+
 /** Interface words: part of the design rather than of the content. */
 const WORDS = {
   en: {
@@ -65,23 +60,3 @@ const WORDS = {
 } as const
 
 export const words = (lang: Lang) => WORDS[lang]
-
-/** What a stored option is called on the page. */
-const OPTIONS: Record<Lang, Record<string, string>> = {
-  en: {
-    firing: 'Firing', glaze: 'Glazes', clay: 'Clay', making: 'Making', coast: 'The coast', workshop: 'Workshop life', courses: 'Courses', care: 'Care',
-    tableware: 'Tableware', lighting: 'Lighting', vessels: 'Vessels', 'one-off': 'One-off',
-    thrown: 'Wheel-thrown', built: 'Hand-built', cast: 'Slip-cast', salt: 'Salt-fired',
-    beginner: 'Beginners', intermediate: 'Some experience', all: 'Everyone',
-    de: 'German', en: 'English', da: 'Danish', es: 'Spanish',
-  },
-  de: {
-    firing: 'Brennen', glaze: 'Glasuren', clay: 'Ton', making: 'Machen', coast: 'Küste', workshop: 'Werkstatt', courses: 'Kurse', care: 'Pflege',
-    tableware: 'Geschirr', lighting: 'Licht', vessels: 'Gefäße', 'one-off': 'Einzelstück',
-    thrown: 'Gedreht', built: 'Aufgebaut', cast: 'Gegossen', salt: 'Salzbrand',
-    beginner: 'Anfänger', intermediate: 'Mit Erfahrung', all: 'Alle',
-    de: 'Deutsch', en: 'Englisch', da: 'Dänisch', es: 'Spanisch',
-  },
-}
-
-export const optionName = (lang: Lang, value: string): string => OPTIONS[lang][value] ?? value

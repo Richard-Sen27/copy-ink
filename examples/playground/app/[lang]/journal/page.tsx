@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { Copy } from 'copy-ink'
 import { getList, getMetadata } from 'copy-ink/server'
 import { ArticleCard } from '@/components/cards'
-import { formatDate, href, langOf, words, type PageProps } from '@/lib/site'
+import { langOf, type PageProps } from '@/lib/lang'
+import { asDate, href, words } from '@/lib/site'
 
 const RECENT = 6
 
@@ -12,16 +13,16 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function JournalPage({ params }: PageProps) {
   const lang = await langOf(params)
-  const all = await getList('articles', { locale: lang })
+  const all = await getList('articles')
   const lead = all.find((article) => article.data.featured) ?? all[0]
   const recent = new Set(all.filter((article) => article !== lead).slice(0, RECENT).map((article) => article.slug))
   const years = [...new Set(all.map((article) => article.data.date.slice(0, 4)))]
 
   return (
-    <>
+    <Copy.Page scope="journal">
       <header className="page-head">
-        <h1><Copy field="title" scope="journal" locale={lang} /></h1>
-        <p className="lede"><Copy field="lede" scope="journal" locale={lang} /></p>
+        <h1><Copy field="title" /></h1>
+        <p className="lede"><Copy field="lede" /></p>
       </header>
 
       <section className="block">
@@ -29,7 +30,7 @@ export default async function JournalPage({ params }: PageProps) {
           <div key={slug ?? 'recent'} className={slug ? 'lead' : 'articles'}>
             <Copy.List
               collection="articles"
-              locale={lang}
+             
               filter={(article) => (slug ? article.slug === slug : recent.has(article.slug) || (article.draft && article.slug !== lead?.slug))}
             >
               {(article) => (
@@ -48,16 +49,16 @@ export default async function JournalPage({ params }: PageProps) {
       </section>
 
       <section className="archive">
-        <h2><Copy field="archiveTitle" scope="journal" locale={lang} /></h2>
+        <h2><Copy field="archiveTitle" /></h2>
         {years.map((year) => (
           <div key={year} className="archive-year">
             <h3>{year}</h3>
             <ul>
-              <Copy.List collection="articles" locale={lang} filter={(article) => !article.draft && article.data.date.startsWith(year)}>
+              <Copy.List collection="articles" filter={(article) => !article.draft && article.data.date.startsWith(year)}>
                 {(article) => (
                   <li>
                     <Link href={href(lang, `/journal/${article.slug}`)} title={words(lang).more}><Copy field="title" /></Link>
-                    <time dateTime={article.data.date}>{formatDate(lang, article.data.date, 'short')}</time>
+                    <time dateTime={article.data.date}><Copy field="date" format={asDate('short')} /></time>
                   </li>
                 )}
               </Copy.List>
@@ -65,6 +66,6 @@ export default async function JournalPage({ params }: PageProps) {
           </div>
         ))}
       </section>
-    </>
+    </Copy.Page>
   )
 }

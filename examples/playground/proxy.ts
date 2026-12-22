@@ -1,4 +1,4 @@
-import { createCopyInkProxy, PATH_HEADER } from 'copy-ink/middleware'
+import { createCopyInkProxy } from 'copy-ink/middleware'
 import { NextResponse } from 'next/server'
 
 /**
@@ -18,11 +18,8 @@ export const proxy = createCopyInkProxy({
       return NextResponse.redirect(url)
     }
 
-    // The address as the visitor typed it is the one copy-ink should see.
-    const headers = new Headers(request.headers)
-    headers.set(PATH_HEADER, pathname)
     url.pathname = `/en${pathname === '/' ? '' : pathname}`
-    return NextResponse.rewrite(url, { request: { headers } })
+    return NextResponse.rewrite(url)
   },
 })
 

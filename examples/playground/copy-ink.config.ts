@@ -1,4 +1,4 @@
-import { defineConfig, type FieldSchema } from 'copy-ink/config'
+import { defineConfig, type FieldSchema, type SelectOption } from 'copy-ink/config'
 
 // Shared between pages, so an editor meets the same field everywhere.
 const pageTitle = { type: 'text', label: 'Page title', required: true, maxLength: 60 } satisfies FieldSchema
@@ -14,6 +14,14 @@ const link = {
   label: { type: 'text', label: 'Text', required: true, maxLength: 30 },
   href: { type: 'text', label: 'Address', required: true, description: 'A page of this site, such as /courses, or a full https:// address.' },
 } satisfies Record<string, FieldSchema>
+
+// `label` is what editors and the site show; `labels` says it in other languages.
+const languages = [
+  { value: 'de', label: 'German', labels: { de: 'Deutsch' } },
+  { value: 'en', label: 'English', labels: { de: 'Englisch' } },
+  { value: 'da', label: 'Danish', labels: { de: 'Dänisch' } },
+  { value: 'es', label: 'Spanish', labels: { de: 'Spanisch' } },
+] satisfies SelectOption[]
 
 export default defineConfig({
   contentDir: 'content',
@@ -131,12 +139,7 @@ export default defineConfig({
         lede,
         languages: {
           type: 'select', multiple: true, label: 'Languages we teach in',
-          options: [
-            { label: 'German', value: 'de' },
-            { label: 'English', value: 'en' },
-            { label: 'Danish', value: 'da' },
-            { label: 'Spanish', value: 'es' },
-          ],
+          options: languages,
         },
         dates: {
           type: 'list', label: 'Course dates', itemLabel: 'Course', description: 'In the order they are shown.',
@@ -147,9 +150,9 @@ export default defineConfig({
               level: {
                 type: 'select', label: 'Level', required: true,
                 options: [
-                  { label: 'Beginners', value: 'beginner' },
-                  { label: 'Some experience', value: 'intermediate' },
-                  { label: 'Everyone', value: 'all' },
+                  { value: 'beginner', label: 'Beginners', labels: { de: 'Anfänger' } },
+                  { value: 'intermediate', label: 'Some experience', labels: { de: 'Mit Erfahrung' } },
+                  { value: 'all', label: 'Everyone', labels: { de: 'Alle' } },
                 ],
               },
               days: { type: 'number', label: 'Days', min: 1, max: 14 },
@@ -219,14 +222,14 @@ export default defineConfig({
         topics: {
           type: 'select', label: 'Topics', multiple: true, required: true,
           options: [
-            { label: 'Firing', value: 'firing' },
-            { label: 'Glazes', value: 'glaze' },
-            { label: 'Clay', value: 'clay' },
-            { label: 'Making', value: 'making' },
-            { label: 'The coast', value: 'coast' },
-            { label: 'Workshop life', value: 'workshop' },
-            { label: 'Courses', value: 'courses' },
-            { label: 'Care', value: 'care' },
+            { value: 'firing', label: 'Firing', labels: { de: 'Brennen' } },
+            { value: 'glaze', label: 'Glazes', labels: { de: 'Glasuren' } },
+            { value: 'clay', label: 'Clay', labels: { de: 'Ton' } },
+            { value: 'making', label: 'Making', labels: { de: 'Machen' } },
+            { value: 'coast', label: 'The coast', labels: { de: 'Küste' } },
+            { value: 'workshop', label: 'Workshop life', labels: { de: 'Werkstatt' } },
+            { value: 'courses', label: 'Courses', labels: { de: 'Kurse' } },
+            { value: 'care', label: 'Care', labels: { de: 'Pflege' } },
           ],
         },
         excerpt: { type: 'text', label: 'Summary', description: 'Shown in the overview and by search engines.', multiline: true, maxLength: 180 },
@@ -248,19 +251,19 @@ export default defineConfig({
         kind: {
           type: 'select', label: 'Kind', required: true,
           options: [
-            { label: 'Tableware', value: 'tableware' },
-            { label: 'Lighting', value: 'lighting' },
-            { label: 'Vessels', value: 'vessels' },
-            { label: 'One-off', value: 'one-off' },
+            { value: 'tableware', label: 'Tableware', labels: { de: 'Geschirr' } },
+            { value: 'lighting', label: 'Lighting', labels: { de: 'Licht' } },
+            { value: 'vessels', label: 'Vessels', labels: { de: 'Gefäße' } },
+            { value: 'one-off', label: 'One-off', labels: { de: 'Einzelstück' } },
           ],
         },
         techniques: {
           type: 'select', label: 'Techniques', multiple: true,
           options: [
-            { label: 'Wheel-thrown', value: 'thrown' },
-            { label: 'Hand-built', value: 'built' },
-            { label: 'Slip-cast', value: 'cast' },
-            { label: 'Salt-fired', value: 'salt' },
+            { value: 'thrown', label: 'Wheel-thrown', labels: { de: 'Gedreht' } },
+            { value: 'built', label: 'Hand-built', labels: { de: 'Aufgebaut' } },
+            { value: 'cast', label: 'Slip-cast', labels: { de: 'Gegossen' } },
+            { value: 'salt', label: 'Salt-fired', labels: { de: 'Salzbrand' } },
           ],
         },
         year: { type: 'number', label: 'Year', min: 2005, max: 2100 },
@@ -284,12 +287,7 @@ export default defineConfig({
         bio: { type: 'text', label: 'In a few sentences', multiline: true, maxLength: 320 },
         languages: {
           type: 'select', label: 'Speaks', multiple: true,
-          options: [
-            { label: 'German', value: 'de' },
-            { label: 'English', value: 'en' },
-            { label: 'Danish', value: 'da' },
-            { label: 'Spanish', value: 'es' },
-          ],
+          options: languages,
         },
       },
     },

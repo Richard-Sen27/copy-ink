@@ -1,6 +1,6 @@
 import { Copy } from 'copy-ink'
 import { getMetadata } from 'copy-ink/server'
-import { langOf, type PageProps } from '@/lib/site'
+import { langOf, type PageProps } from '@/lib/lang'
 
 export async function generateMetadata({ params }: PageProps) {
   return getMetadata({ scope: 'about', locale: await langOf(params) })
@@ -10,22 +10,22 @@ export default async function AboutPage({ params }: PageProps) {
   const lang = await langOf(params)
 
   return (
-    <>
+    <Copy.Page scope="about">
       <header className="page-head">
-        <h1><Copy field="title" scope="about" locale={lang} /></h1>
-        <p className="lede"><Copy field="lede" scope="about" locale={lang} /></p>
+        <h1><Copy field="title" /></h1>
+        <p className="lede"><Copy field="lede" /></p>
       </header>
 
-      <figure className="wide-image low"><Copy.Image field="flatsImage" scope="about" locale={lang} priority sizes="100vw" /></figure>
+      <figure className="wide-image low"><Copy.Image field="flatsImage" priority sizes="100vw" /></figure>
 
       <section className="split">
-        <div className="prose"><Copy.Rich field="story" scope="about" locale={lang} /></div>
-        <div className="frame tall"><Copy.Image field="benchImage" scope="about" locale={lang} sizes="(max-width: 900px) 100vw, 40vw" /></div>
+        <div className="prose"><Copy.Rich field="story" /></div>
+        <div className="frame tall"><Copy.Image field="benchImage" sizes="(max-width: 900px) 100vw, 40vw" /></div>
       </section>
 
       <section className="timeline">
         <ol>
-          <Copy.Each field="timeline" scope="about" locale={lang}>
+          <Copy.Each field="timeline">
             {(entry) => (
               <li>
                 <strong>{entry.year}</strong>
@@ -40,11 +40,11 @@ export default async function AboutPage({ params }: PageProps) {
       </section>
 
       <section className="principles">
-        <h2><Copy field="principlesTitle" scope="about" locale={lang} /></h2>
+        <h2><Copy field="principlesTitle" /></h2>
         <ul>
-          <Copy.Each field="principles" scope="about" locale={lang}>{(principle) => <li>{principle}</li>}</Copy.Each>
+          <Copy.Each field="principles">{(principle) => <li>{principle}</li>}</Copy.Each>
         </ul>
       </section>
-    </>
+    </Copy.Page>
   )
 }
