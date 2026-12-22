@@ -1,5 +1,8 @@
 import type { FieldSchema } from '../../config/index.js'
 import { optionsOf, previewValue, valuesEqual, type FieldValue } from '../../core/fields.js'
+import { markdownToPlainText } from '../../rich/markdown.js'
+import { BREAK, isText, OBJECT, SOFT, type Line } from '../../ui/fields/rich/model.js'
+import { parseDoc } from '../../ui/fields/rich/parse.js'
 
 export interface DiffPart {
   readonly kind: 'same' | 'added' | 'removed'
@@ -78,14 +81,29 @@ export function shorten(parts: readonly DiffPart[]): DiffPart[] {
   })
 }
 
-/** Formatted text without its formatting marks. */
+/** Formatted text the way the editor shows it: words, bullets and cells, but no Markdown. */
 export function plainText(markdown: string): string {
-  return markdown
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/(\*\*|__|~~|`)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, '$1$2')
-    .replace(/\\([\\`*_{}[\]()#+.!>-])/g, '$1')
+  const doc = parseDoc(markdown.replace(/\r\n?/g, '\n'))
+  if (!doc) return markdownToPlainText(markdown)
+
+  let text = ''
+  let last: Line | null = null
+  let number = 0
+  for (const line of doc.lines) {
+    if (line.list && !line.list.more) number = last?.list?.ordered && !line.startsList ? number + 1 : (line.number ?? 1)
+    const words = isText(line)
+      ? line.text.map(({ char, shows }) => (char === BREAK ? '\n' : char === SOFT ? ' ' : char === OBJECT ? (shows ?? '') : char)).join('')
+      : line.kind === 'rule'
+        ? '―'
+        : markdownToPlainText(line.markdown)
+    const bullet = line.list && !line.list.more ? (line.list.ordered ? `${number}. ` : '• ') : ''
+    const close = (line.list && last?.list) || (line.cell && last?.cell?.table.id === line.cell.table.id)
+    const sameRow = close && line.cell && last?.cell?.row === line.cell.row
+    if (last) text += sameRow ? ' · ' : close ? '\n' : '\n\n'
+    text += `${'  '.repeat((line.list?.level ?? 1) - 1)}${bullet}${words}`
+    last = line
+  }
+  return text.trim()
 }
 
 /** A value as a client would say it. */
