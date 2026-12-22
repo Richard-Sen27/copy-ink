@@ -53,7 +53,7 @@ describe('PageLayer', () => {
     await set('hero.image', { _type: 'image', src: 'old.png', alt: 'Old' }, { _type: 'image', src: '/new.png', alt: 'New' })
 
     expect(find('hero.title').textContent).toBe('Hi')
-    expect(document.querySelector('#rich [data-ci-preview] li')?.textContent).toBe('item')
+    expect(document.querySelector('#rich > ul[data-ci-preview]:first-child li')?.textContent).toBe('item')
     // React's own nodes are still there for it to update.
     expect(document.querySelector('#rich > p')).toBeTruthy()
     expect(find('hero.image').getAttribute('src')).toBe('/new.png')

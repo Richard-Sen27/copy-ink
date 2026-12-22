@@ -1,5 +1,4 @@
-import { Fragment, isValidElement, type ReactNode } from 'react'
-import { renderMarkdown } from '../../../rich/markdown.js'
+import { markdownNodes } from '../../../rich/dom.js'
 import { copy } from '../../copy.js'
 import { BREAK, isText, OBJECT, piecesOf, SOFT, type Cell, type Line, type Piece } from './model.js'
 
@@ -74,24 +73,6 @@ export function renderText(cells: readonly Cell[]): DocumentFragment {
   return out
 }
 
-const ATTRIBUTES: Readonly<Record<string, string>> = { className: 'class' }
-
-/** What the site renders for a protected block, without another React root. */
-function toDom(node: ReactNode, parent: Node): void {
-  if (Array.isArray(node)) node.forEach((child) => toDom(child as ReactNode, parent))
-  else if (typeof node === 'string' || typeof node === 'number') parent.appendChild(document.createTextNode(String(node)))
-  else if (isValidElement<Record<string, unknown>>(node)) {
-    const { children, ...props } = node.props
-    if (node.type === Fragment) return toDom(children as ReactNode, parent)
-    const element = document.createElement(node.type as string)
-    for (const [name, value] of Object.entries(props)) {
-      if (typeof value === 'string' || typeof value === 'number') element.setAttribute(ATTRIBUTES[name] ?? name, String(value))
-    }
-    toDom(children as ReactNode, element)
-    parent.appendChild(element)
-  }
-}
-
 export interface BlockActions {
   readonly onRemove: (id: number) => void
   readonly onSource: () => void
@@ -109,7 +90,7 @@ function renderProtected(line: Line, definitions: string, actions: BlockActions 
 
   element.className = 'ci-protected'
   const content = document.createElement('div')
-  toDom(renderMarkdown(`${line.markdown}\n\n${definitions}`), content)
+  content.append(...markdownNodes(`${line.markdown}\n\n${definitions}`))
   if (content.textContent!.trim() === '') {
     content.className = 'ci-prose-empty'
     content.textContent = copy.rich.invisible

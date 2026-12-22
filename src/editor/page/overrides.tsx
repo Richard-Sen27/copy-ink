@@ -1,7 +1,8 @@
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { isImageNode, isRemoteSrc } from '../../core/images.js'
 import type { FieldValue } from '../../core/fields.js'
+import { markdownNodes } from '../../rich/dom.js'
 import { renderMarkdown } from '../../rich/markdown.js'
 import type { Anchor } from '../anchors.js'
 
@@ -11,8 +12,9 @@ import type { Anchor } from '../anchors.js'
  *
  * - Text: only the data of the text node React made. React writes to it without
  *   looking, so whichever of us writes last wins and nothing breaks.
- * - Rich text: React's own children stay where they are, hidden, next to a
- *   preview of ours. Replacing them would make React fail on its next update.
+ * - Rich text: React's own children stay where they are, hidden, behind ours.
+ *   Replacing them would make React fail on its next update. Ours come first
+ *   and without a wrapper, so the site's rules about neighbours apply to them.
  * - Images: attributes, which React only touches when its own value changes.
  */
 export interface Override {
@@ -56,13 +58,20 @@ export function renderedMarkup(source: string): string {
   return html
 }
 
+/** Bare text cannot be told from the site's own, so it gets an element. */
+function marked(node: Node): HTMLElement {
+  const element = node instanceof HTMLElement ? node : document.createElement('span')
+  if (element !== node) element.append(node)
+  element.setAttribute(PREVIEW, '')
+  return element
+}
+
 export class ElementOverride {
   private text: string | null = null
   private wroteText: string | null = null
   private attributes: Map<string, string | null> | null = null
   private wroteImage: string | null = null
-  private preview: HTMLElement | null = null
-  private root: Root | null = null
+  private preview: readonly HTMLElement[] = []
   private wroteRich: string | null = null
 
   constructor(
@@ -88,10 +97,10 @@ export class ElementOverride {
     }
     if (this.anchor.kind === 'text') return this.text ?? this.element.textContent ?? ''
 
-    if (!this.preview?.isConnected) return this.text ?? markup(this.element.innerHTML)
+    if (this.text !== null) return this.text
     const copy = this.element.cloneNode(true) as HTMLElement
-    copy.querySelector(`:scope > [${PREVIEW}]`)?.remove()
-    return this.text ?? markup(copy.innerHTML)
+    for (const node of copy.querySelectorAll(`:scope > [${PREVIEW}]`)) node.remove()
+    return markup(copy.innerHTML)
   }
 
   originalAlt(): string {
@@ -109,7 +118,7 @@ export class ElementOverride {
 
   restore(): void {
     this.applyRichPreview(null)
-    this.element.querySelector(`:scope > [${PREVIEW}]`)?.remove()
+    for (const node of this.element.querySelectorAll(`:scope > [${PREVIEW}]`)) node.remove()
     if (this.attributes) this.writeAttributes(this.attributes)
     this.attributes = null
     this.wroteImage = null
@@ -172,30 +181,15 @@ export class ElementOverride {
   }
 
   private applyRichPreview(source: string | null): void {
-    if (source === null) {
-      setAttribute(this.element, 'data-ci-rich', null)
-      if (!this.preview) return
-      const root = this.root
-      this.preview.remove()
-      this.preview = null
-      this.root = null
-      this.wroteRich = null
-      // React refuses to unmount one tree while it is rendering another.
-      setTimeout(() => root?.unmount())
-      return
-    }
+    setAttribute(this.element, 'data-ci-rich', source === null ? null : '')
+    // The site may have emptied the element since.
+    const intact = this.preview.every((node) => node.parentNode === this.element)
+    if (source === this.wroteRich && intact) return
 
-    if (!this.preview) {
-      this.preview = document.createElement('div')
-      this.preview.setAttribute(PREVIEW, '')
-      this.root = createRoot(this.preview)
-    }
-    if (this.preview.parentNode !== this.element) this.element.appendChild(this.preview)
-    setAttribute(this.element, 'data-ci-rich', '')
-    if (this.wroteRich !== source) {
-      this.wroteRich = source
-      this.root!.render(renderMarkdown(source))
-    }
+    for (const node of this.preview) node.remove()
+    this.wroteRich = source
+    this.preview = source === null ? [] : markdownNodes(source).map(marked)
+    this.element.prepend(...this.preview)
   }
 
   private writeAttributes(attributes: ReadonlyMap<string, string | null>): void {

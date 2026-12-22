@@ -20,7 +20,6 @@ const on = `[${EDITING_ATTRIBUTE}]`
 
 export const PAGE_CSS = `
 [data-ci-rich] > :not([data-ci-preview]) { display: none !important; }
-[data-ci-preview] { display: contents !important; }
 img[data-ci-preview] { display: block !important; max-width: 100% !important; height: auto !important; }
 [data-ci-removed] { opacity: 0.25 !important; }
 
