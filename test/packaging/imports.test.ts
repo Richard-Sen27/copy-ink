@@ -63,7 +63,7 @@ function walk(entry: string): Graph {
 }
 
 const inEditor = (files: Set<string>): string[] =>
-  [...files].map((file) => relative(SRC, file)).filter((file) => file.startsWith('editor/'))
+  [...files].map((file) => relative(SRC, file)).filter((file) => /^(editor|studio|ui)\//.test(file))
 
 describe('visitor bundle isolation', () => {
   const root = walk('index.ts')
@@ -79,6 +79,13 @@ describe('visitor bundle isolation', () => {
 
     expect(loader).toContain("import('../editor/index.js')")
     expect(staticImports(loader)).not.toContain('../editor/index.js')
+  })
+
+  it('keeps the studio behind a dynamic import in its loader', () => {
+    const loader = readFileSync(join(SRC, 'components/studio-loader.tsx'), 'utf8')
+
+    expect(loader).toContain("import('../studio/index.js')")
+    expect(inEditor(walk('components/studio-loader.tsx').files)).toEqual([])
   })
 
   it('pulls in no Node built-ins, so it stays usable in a client component', () => {
@@ -104,6 +111,12 @@ describe('server entry', () => {
       'node:fs',
       'node:path',
     ])
+  })
+})
+
+describe('admin entry', () => {
+  it('reaches the studio only through its loader', () => {
+    expect(inEditor(walk('server/admin.tsx').files)).toEqual([])
   })
 })
 
@@ -177,6 +190,7 @@ describe('module resolution discipline', () => {
       ...walk('server/index.ts').relativeSpecifiers,
       ...walk('cli/bin.ts').relativeSpecifiers,
       ...walk('editor/index.ts').relativeSpecifiers,
+      ...walk('studio/index.ts').relativeSpecifiers,
       ...walk('middleware.ts').relativeSpecifiers,
       ...walk('client.ts').relativeSpecifiers,
     ].filter(({ specifier }) => !specifier.endsWith('.js'))

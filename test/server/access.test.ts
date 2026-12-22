@@ -109,6 +109,25 @@ describe('AdminPage', () => {
     expect(html).toContain('href="/"')
     expect(html).not.toContain('evil.com')
   })
+
+  it('offers the way in that fits, and comes back to the studio', async () => {
+    createTestRuntime()
+    expect(await render(await AdminPage({}))).toContain('Sign in with GitHub')
+    expect(await render(await AdminPage({}))).toContain('signin?next=%2Fadmin')
+
+    setServices({ auth: { ...auth, id: 'local' } })
+    const local = await render(await AdminPage({}))
+    expect(local).toContain('Start editing')
+    expect(local).not.toContain('GitHub')
+  })
+
+  it('says why sign-in failed, and nothing an address makes up', async () => {
+    createTestRuntime()
+    const screenFor = async (error: string) => render(await AdminPage({ searchParams: Promise.resolve({ error }) }))
+    expect(await screenFor('not-allowed')).toContain('This account cannot edit this site')
+    expect(await screenFor('constructor')).not.toContain('role="alert"')
+    expect(await screenFor('Call 555')).not.toContain('555')
+  })
 })
 
 describe('a page field locked in the config', () => {

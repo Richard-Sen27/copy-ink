@@ -349,6 +349,19 @@ describe('sign-in flow', () => {
     expect(response.headers.getSetCookie().join('; ')).not.toContain(`${SESSION_COOKIE}=`)
   })
 
+  it('sends a browser back to the sign-in screen instead of showing it JSON', async () => {
+    const visit = async (path: string, cookie = '') =>
+      (await handler.GET(request(path, { headers: { accept: 'text/html,*/*', cookie } }))).headers.get('location')
+    const returning = 'copy-ink-oauth-state=s; copy-ink-return-to=/about'
+
+    expect(await visit('/auth/callback?error=access_denied&state=s', returning)).toBe('/admin?error=cancelled&next=%2Fabout')
+    expect(await visit('/auth/callback?code=c&state=forged', returning)).toBe('/admin?error=expired&next=%2Fabout')
+    expect(await visit('/auth/callback?code=c&state=x', 'copy-ink-return-to=//evil.test')).toBe('/admin?error=expired&next=%2F')
+
+    ;(auth.exchange as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ token: 't', user: { ...testUser, login: 'mallory', email: 'm@evil.test' } })
+    expect(await visit('/auth/callback?code=c&state=s', returning)).toBe('/admin?error=not-allowed&next=%2Fabout')
+  })
+
   it('destroys the session and clears the cookie on sign-out', async () => {
     const id = signedIn()
     const response = await handler.POST(request('/auth/signout', { method: 'POST', sessionId: id }))

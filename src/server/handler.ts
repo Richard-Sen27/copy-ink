@@ -194,9 +194,12 @@ export function createCopyInkHandler(instance?: CopyInkRuntime): CopyInkRouteHan
 
       switch (`${request.method} ${path}`) {
         case 'GET /auth/signin':
-          return await signIn(request, runtime, url)
         case 'GET /auth/callback':
-          return await callback(request, runtime, url)
+          try {
+            return await (path === '/auth/signin' ? signIn : callback)(request, runtime, url)
+          } catch (cause) {
+            return signInProblem(cause, request, runtime, url)
+          }
         case 'POST /auth/signout':
           return await signOut(request, runtime)
         case 'GET /session':
@@ -281,6 +284,41 @@ async function callback(request: Request, runtime: CopyInkRuntime, url: URL): Pr
 
   return redirect(returnTo, [
     { name: SESSION_COOKIE, value: session.id, maxAge: Math.floor((session.expiresAt - Date.now()) / 1000) },
+    { name: STATE_COOKIE, value: '', maxAge: 0 },
+    { name: RETURN_COOKIE, value: '', maxAge: 0 },
+  ])
+}
+
+/**
+ * Sign-in is a page the browser navigates to, so an answer in JSON is what the
+ * client would be left staring at. They go back to the sign-in screen, which
+ * says what happened and still knows where they were heading.
+ */
+function signInProblem(
+  cause: unknown,
+  request: Request,
+  runtime: CopyInkRuntime,
+  url: URL,
+): Response {
+  if (!request.headers.get('accept')?.includes('text/html')) throw cause
+
+  const code = isCopyInkError(cause) ? cause.code : null
+  if (code !== 'NOT_AUTHENTICATED' && code !== 'NOT_AUTHORISED') console.error('[copy-ink]', cause)
+
+  const error =
+    code === 'NOT_AUTHORISED'
+      ? 'not-allowed'
+      : code !== 'NOT_AUTHENTICATED'
+        ? 'unavailable'
+        : url.searchParams.get('error') === 'access_denied'
+          ? 'cancelled'
+          : 'expired'
+
+  const target = new URLSearchParams({ error })
+  const next = url.searchParams.get('next') ?? readCookie(request, RETURN_COOKIE)
+  if (next) target.set('next', safeReturnPath(next))
+
+  return redirect(`${runtime.config.adminPath}?${target.toString()}`, [
     { name: STATE_COOKIE, value: '', maxAge: 0 },
     { name: RETURN_COOKIE, value: '', maxAge: 0 },
   ])

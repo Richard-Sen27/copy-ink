@@ -66,13 +66,22 @@ if (!/<ul><li>First link <img[^>]*><\/li><li>Second link <\/li><\/ul>/.test(home
 }
 
 const chunks = join(site, '.next/static/chunks')
-const editorChunks = readdirSync(chunks, { recursive: true })
-  .filter((name) => typeof name === 'string' && name.endsWith('.js'))
-  .filter((name) => readFileSync(join(chunks, name), 'utf8').includes('data-copy-ink-editing'))
+const chunksWith = (marker) =>
+  readdirSync(chunks, { recursive: true })
+    .filter((name) => typeof name === 'string' && name.endsWith('.js'))
+    .filter((name) => readFileSync(join(chunks, name), 'utf8').includes(marker))
 
-for (const chunk of editorChunks) {
-  const name = chunk.split('/').pop()
-  if (home.includes(name)) fail(`the home page references the editor chunk ${name}`)
+const editorChunks = chunksWith('data-copy-ink-editing')
+const studioChunks = chunksWith('copy-ink-studio')
+if (studioChunks.length === 0) fail('the studio was not built into a chunk of its own')
+
+const visitorPages = readdirSync(pages, { recursive: true }).filter((name) => name.endsWith('.html'))
+for (const page of visitorPages) {
+  const html = readFileSync(join(pages, page), 'utf8')
+  for (const chunk of [...editorChunks, ...studioChunks]) {
+    const name = chunk.split('/').pop()
+    if (html.includes(name)) fail(`${page} references ${name}, which only an editor should load`)
+  }
 }
 
 // The slug is the file name, `first.yml`, not the title.
@@ -100,5 +109,5 @@ if (!typeFiles.includes('.copy-ink/copy-ink-env.d.ts')) {
 }
 
 console.log(
-  `\nsmoke: ok — ${editorChunks.length} editor chunk(s) built, 0 referenced by a visitor page`,
+  `\nsmoke: ok — ${editorChunks.length} editor and ${studioChunks.length} studio chunk(s) built, 0 referenced by ${visitorPages.length} visitor pages`,
 )
