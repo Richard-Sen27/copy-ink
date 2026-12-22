@@ -12,15 +12,26 @@ import { languageName, plural } from './text.js'
 const PAGE_SIZE = 20
 
 export function Overview({ query: initial }: { query: string }): React.ReactNode {
-  const { navigate, route } = useStudio()
+  const { navigate } = useStudio()
   const [query, setQuery] = useState(initial)
+  const inAddress = useRef(initial)
+
+  // Going back, or to the overview itself, changes the address and with it the search.
+  useEffect(() => {
+    if (initial === inAddress.current) return
+    inAddress.current = initial
+    setQuery(initial)
+  }, [initial])
 
   // In the address, so that coming back from a result finds the results.
   useEffect(() => {
-    if (route.view !== 'overview' || route.query === query) return
-    const timer = setTimeout(() => navigate({ view: 'overview', query }, { replace: true }), 250)
+    if (query === inAddress.current) return
+    const timer = setTimeout(() => {
+      inAddress.current = query
+      navigate({ view: 'overview', query }, { replace: true })
+    }, 250)
     return () => clearTimeout(timer)
-  }, [query, route, navigate])
+  }, [query, navigate])
 
   // A finger did not ask for the keyboard to cover half of the screen.
   const [autoFocus] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? false)
@@ -89,7 +100,7 @@ function Result({ group, query }: { group: SearchGroup; query: string }): React.
       <a className="st-result-place" href={href(group.route)}>
         <strong>
           <Marked text={group.place} query={query} />
-        </strong>
+        </strong>{' '}
         <span>{group.kind}</span>
         {group.hidden ? <Tag>Hidden</Tag> : null}
       </a>
@@ -97,7 +108,7 @@ function Result({ group, query }: { group: SearchGroup; query: string }): React.
         <a key={hit.label! + ('field' in hit.route ? hit.route.field : '')} className="st-result-field" href={href(hit.route)}>
           <span className="st-result-label">
             <Marked text={hit.label!} query={query} />
-          </span>
+          </span>{' '}
           <span className="st-result-text">
             {hit.text === '' ? <em>Empty</em> : <Marked text={hit.text} query={query} length={150} />}
           </span>

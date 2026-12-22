@@ -66,6 +66,17 @@ describe('finding and editing a text', () => {
     expect((screen.getByLabelText('Headline') as HTMLInputElement).value).toBe('Hello world')
   })
 
+  it('keeps the search in the address, and follows the address when that changes', async () => {
+    await show('#/')
+    const field = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search all texts' })
+    await userEvent.type(field, 'hello')
+    await waitFor(() => expect(window.location.hash).toBe('#/?q=hello'))
+
+    await userEvent.click(screen.getAllByRole('link', { name: 'Overview' })[0]!)
+    await waitFor(() => expect(field.value).toBe(''))
+    expect(document.querySelector('.st-results')).toBeNull()
+  })
+
   it('offers no input for a locked field, and edits a list like any other', async () => {
     await show('#/page')
     expect(await screen.findByText('Legal notice')).toBeTruthy()
