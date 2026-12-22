@@ -8,6 +8,8 @@ description: Every COPY_INK_* variable, where it comes from, and what breaks wit
 
 None of these are needed for `backend: { type: 'local' }` in development.
 
+`copy-ink doctor` reads the `.env` files Next reads, so values in `.env.local` count.
+
 ## Identity
 
 | Variable | Required for | Where it comes from |
@@ -35,6 +37,14 @@ memory, so a client is signed out the moment a request lands somewhere else.
 
 The same value has to be set everywhere the site runs, and changing it signs
 everyone out. See [Sessions](./server-api.mdx#sessions).
+
+## Address
+
+| Variable | Required for | Value |
+| --- | --- | --- |
+| `COPY_INK_SITE_URL` | Sign-in behind your own proxy | The public address, `https://example.com` |
+
+Same as [`siteUrl`](./configuration.mdx#siteurl) in the config, which wins if both are set.
 
 ## Committing
 

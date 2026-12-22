@@ -50,16 +50,16 @@ It writes what is missing:
 | --- | --- |
 | `copy-ink.config.ts` | Local backend by default; `--repo` switches it to GitHub |
 | `copy-ink.setup.ts` | The one `setupCopyInk()` call |
-| `middleware.ts` | Only when there is no middleware at all |
+| `proxy.ts`, or `middleware.ts` before Next 16 | Only when neither exists |
 | `app/api/copy-ink/[...copyInk]/route.ts` | Handler, with the right relative import back to the setup module |
 | `app/admin/page.tsx` | The sign-in page |
-| `content/_index.yml` | A first field to click |
+| `content/_index.yml` | A first field to click, only when there is no content yet, even with `--force` |
 
 And edits what you already own:
 
 - **The root layout** — adds the setup import and renders `<CopyInkScripts />`
   before `</body>`.
-- **`tsconfig.json`** — adds `.copy-ink` to `include`, in place, so comments and
+- **`tsconfig.json`** — adds `.copy-ink/*.d.ts` to `include`, in place, so comments and
   key order survive.
 - **`package.json`** — adds `predev` and `prebuild` hooks running `copy-ink
   types`, for the `dev` and `build` scripts that exist.
@@ -79,8 +79,8 @@ Nothing is overwritten without `--force`, and re-running it is safe. It refuses
 outright — exit 1, nothing written — on a directory with no `package.json`, no
 `app/` or `src/app/`, or a `--repo` that is not `owner/repo`.
 
-Two things it will not do, and warns about instead: rewrite middleware that is
-not copy-ink's (compose it yourself with `createCopyInkMiddleware`), and edit a
+Two things it will not do, and warns about instead: rewrite a proxy file that is
+not copy-ink's (compose it yourself with `createCopyInkProxy`), and edit a
 root layout it cannot find a `</body>` in.
 
 Finish with `npx copy-ink types` and `npx copy-ink doctor`.
@@ -92,25 +92,31 @@ npx copy-ink check
 npx copy-ink check --no-dead-keys
 ```
 
-One pass over the config, the content tree and the JSX manifest:
+One pass over the config, the content tree and your source. It finds fields in JSX, in
+props, and read with `getCopy`:
 
 | Code | Severity | Meaning |
 | --- | --- | --- |
+| `yaml-invalid` | error | A content file is not valid YAML |
 | `ambiguous-content-file` | error | A scope resolves to more than one file |
 | `not-camel-case` | error | A key is not camelCase |
 | `dot-in-key` | error | A key contains `.`, the path separator |
-| `meta-conflict` | error | `meta` used as content while `autoMetadata` is on |
+| `reserved-key`, `reserved-prefix` | error | A key uses a name copy-ink reserves |
+| `meta-conflict` | error | With `autoMetadata`: `meta` is not a block, or has a key that is not page metadata |
 | `missing-key` | error | JSX references a field no file defines |
 | `unknown-collection` | error | A component names a collection not in the config |
 | `unknown-collection-field` | error | A field is not part of that collection's schema |
 | `locale-collision` | error | A route segment matches a declared locale (root mode) |
-| dead keys | warning | A key no JSX reads |
+| `scope-not-passed` | error | A field outside `<Copy.Page>`, in a file that uses it, without a `scope` |
+| `image-host` | warning | A remote image from a host that is not in `images.allowedHosts` |
+| `dynamic-field`, `dynamic-collection` | warning | A name that is computed, so it cannot be checked |
+| `dead-key` | warning | A key nothing reads |
 
 `--no-dead-keys` suppresses the last one, which is the one that fires falsely
 when content is read dynamically.
 
-Exits non-zero on errors, so it drops straight into CI. It reads the manifest
-written by `types`, so run that first.
+Exits non-zero on errors, so it drops straight into CI. It scans the source itself and
+does not need `types` first.
 
 ## `i18n`
 
@@ -146,8 +152,11 @@ npx copy-ink prune            # list
 npx copy-ink prune --delete   # remove
 ```
 
-Finds images under `public/content/` that no content file references. `--yes`
-is accepted as a synonym for `--delete`.
+Finds images under `public/content/` that nothing uses: no content file refers to them,
+and their public path appears nowhere in your content or source. `--yes` is accepted as
+a synonym for `--delete`.
+
+It stops with an error, and deletes nothing, when any content file cannot be read.
 
 Deleting an item or replacing an image leaves the old file behind; nothing else
 can safely decide it is unreferenced.
@@ -160,7 +169,8 @@ npx copy-ink migrate --locale-folders
 ```
 
 Moves root-mode content into `content/<defaultLocale>/`, and moves the public
-image mirror alongside. A pure file move — content is never rewritten.
+image mirror alongside. Absolute image paths inside content files are updated to match.
+Paths in source files are reported (`image-path-in-code`) for you to change.
 
 `--locale-folders` is required; the command refuses to guess what you meant.
 `--dry-run` prints the moves and changes nothing.
@@ -171,15 +181,18 @@ image mirror alongside. A pure file move — content is never rewritten.
 npx copy-ink doctor
 ```
 
-Reads your config, the environment and your Next files, then reports what is
+Reads your config, the environment, the `.env` files and your Next files, then reports what is
 wrong:
 
 | Code | Severity | Meaning |
 | --- | --- | --- |
 | `content-missing` | error | `contentDir` does not exist |
 | `static-export` | error | `output: 'export'` with the GitHub backend |
-| `middleware-missing` | error | No middleware file |
-| `middleware-not-wired` | error | Middleware exists but does not use copy-ink's |
+| `middleware-missing` | error | No `proxy.ts` or `middleware.ts` |
+| `middleware-not-wired` | error | The file exists but does not use copy-ink's |
+| `middleware-conflict` | error | Both files exist, which Next refuses to build |
+| `proxy-unsupported` | error | Only a `proxy.ts`, on Next 15, which ignores it |
+| `middleware-deprecated` | warning | `middleware.ts` on Next 16 |
 | `setup-missing` | error | Nothing calls `setupCopyInk()` |
 | `handler-missing` | error | Nothing mounts `createCopyInkHandler()` |
 | `handler-not-wired` | error | The handler is mounted without its runtime |
@@ -190,10 +203,10 @@ wrong:
 | `scripts-missing` | warning | Nothing renders `<CopyInkScripts />` |
 | `pat-backend` | warning | A personal access token is committing |
 | `session-secret` | warning | No `COPY_INK_SESSION_SECRET`, so sessions live in one process |
-| `tsconfig-include` | warning | `tsconfig.json` does not include `.copy-ink` |
+| `tsconfig-include` | warning | `tsconfig.json` does not include `.copy-ink/*.d.ts` |
 
 It also prints what it found: the content directory and locale layout, the
-middleware and setup files, the backend in use and the allowlist.
+proxy and setup files, the backend in use and the allowlist.
 
 Run it against the production environment before handing a site over — most of
 these are only wrong there.

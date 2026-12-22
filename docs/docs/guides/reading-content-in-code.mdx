@@ -18,7 +18,7 @@ const copy = await getCopy({ scope: 'about', locale: 'de' })
 
 copy.get('hero.subtitle')   // string, '' when missing
 copy.raw('aboutImg')        // the parsed value, including typed nodes
-copy.has('hero.subtitle')   // boolean
+copy.has('hero.subtitle')   // false when missing or empty
 copy.all()                  // the whole parsed document
 copy.scope                  // 'about'
 copy.locale                 // 'de'
@@ -39,7 +39,9 @@ await getCopy()                    // current route, dynamic
 await getCopy({ scope: 'about' })  // explicit, stays statically prerenderable
 ```
 
-Pass an explicit scope in anything you want prerendered.
+Pass an explicit scope in anything you want prerendered. With several languages it
+also needs to know which one: pass `locale`, or call
+[`setCopyLocale`](../reference/server-api.mdx#setcopylocalelocale) at the top of the page.
 
 ### Collections
 
@@ -50,13 +52,26 @@ const slugs = await getSlugs('posts')
 ```
 
 `getList` takes the same options as `<Copy.List>` and orders items the same way.
-Drafts are excluded. `getSlugs` is the shape `generateStaticParams` wants:
+Drafts are excluded, and `getItem` returns `null` for one unless somebody is signed
+in. `getSlugs` is the shape `generateStaticParams` wants:
 
 ```ts
 export async function generateStaticParams() {
   return (await getSlugs('posts')).map((slug) => ({ slug }))
 }
 ```
+
+Outside a page, in `generateStaticParams` or a route handler, there is no language
+to pick up. On a site with several, pass `locale` there.
+
+### Labels of a choice
+
+```ts
+const kinds = await getOptions({ collection: 'projects', field: 'kind' })
+kinds.label(project.data.kind)
+```
+
+See [Choices](./lists-and-page-fields.mdx#choices).
 
 ## In Client Components
 
@@ -92,6 +107,9 @@ so a layout-level provider would keep serving the first route's content.
 `copy-ink/client` guarantees a client component pulls in nothing but the hook,
 without relying on the bundler to tree-shake.
 
+With `scope` and `locale` the provider does not read the request, so the page can be
+prerendered. Inside `<Copy.Page>` it needs neither.
+
 The provider serialises one scope's content into the RSC payload. Keep it to
 pages that need it; a `_global` scope full of copy is a page-weight decision.
 
@@ -117,6 +135,7 @@ import '@/copy-ink.setup'
 ## Typed reads
 
 `copy-ink types` generates unions for scopes, fields, collections and locales,
-and the API accepts them. They are suggestions, not constraints — `string` stays
+and the API accepts them. `getItem` and `getList` return typed `data`, with a
+`select` as a union of its values, so no casts are needed. They are suggestions, not constraints — `string` stays
 assignable, so a stale manifest never turns a working project red. See
 [Generated types](../reference/generated-types.mdx).

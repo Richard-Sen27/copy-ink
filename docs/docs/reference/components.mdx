@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: Components
-description: Props for <Copy>, <Copy.Rich>, <Copy.Image>, <Copy.Item> and <Copy.List>.
+description: Props for <Copy>, <Copy.Page>, <Copy.Rich>, <Copy.Image>, <Copy.Each>, <Copy.Item> and <Copy.List>.
 ---
 
 # Components
@@ -10,8 +10,8 @@ description: Props for <Copy>, <Copy.Rich>, <Copy.Image>, <Copy.Item> and <Copy.
 import { Copy } from 'copy-ink'
 ```
 
-`Copy` is the single-field component and the namespace for the rest. All five
-are async Server Components.
+`Copy` is the single-field component and the namespace for the rest. All of
+them are async Server Components.
 
 ## Shared props
 
@@ -20,14 +20,14 @@ Every field-reading component (`<Copy>`, `<Copy.Rich>`, `<Copy.Image>`) takes:
 | Prop | Type | Description |
 | --- | --- | --- |
 | `field` | `string` | Dot path into the content file. Required |
-| `scope` | `string` | Absolute scope. Overrides the route and any enclosing item |
-| `locale` | `string` | Overrides the route's locale |
+| `scope` | `string` | Absolute scope. Overrides the route and anything enclosing |
+| `locale` | `string` | Overrides the language of the page |
 
-`scope` is always absolute and always escapes an enclosing collection context.
+`scope` is always absolute and always escapes an enclosing context.
 See [resolution order](../guides/components.mdx#resolution-order).
 
-Both props also decide how the page renders: without them the component resolves
-the current route, which reads the request headers and makes the page dynamic.
+Both props also decide how the page renders: without them, and without a
+[`<Copy.Page>`](#copypage), the component resolves the current route, which reads the request headers and makes the page dynamic.
 See [scope and rendering](../guides/components.mdx#scope-and-rendering).
 
 ## `<Copy>`
@@ -38,7 +38,41 @@ See [scope and rendering](../guides/components.mdx#scope-and-rendering).
 ```
 
 Renders a plain string, and in production nothing else — no element, no class,
-no style. Numbers and booleans stringify; anything else renders as empty.
+no style. Numbers and booleans stringify, plain lists are joined with commas. A field
+that holds an image, a list of groups or a namespace throws in development; in
+production it renders nothing and logs the mistake.
+
+In addition to the shared props:
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `format` | `(value, { locale }) => string` | Turns the stored value into the text shown. Not called when there is no value |
+
+```tsx
+<Copy field="date" format={(date, { locale }) => new Date(date).toLocaleDateString(locale)} />
+```
+
+`value` is typed for declared fields. If the function throws, development shows the
+error; production and editor mode fall back to the stored value. See [Dates, prices and
+labels](../guides/lists-and-page-fields.mdx#dates-prices-and-labels).
+
+## `<Copy.Page>`
+
+```tsx
+<Copy.Page scope="about" locale={lang}>
+  <h1><Copy field="title" /></h1>
+</Copy.Page>
+```
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `scope` | `string` | Absolute scope for everything written inside. Required |
+| `locale` | `string` | Language of the whole page, as [`setCopyLocale`](./server-api.mdx#setcopylocalelocale) sets it |
+| `children` | `ReactNode` | Required |
+
+Renders no markup. The scope reaches elements, not what other components render; a
+field that would fall back to the route on such a page throws `SCOPE_NOT_PASSED`. See
+[scope and rendering](../guides/components.mdx#once-per-page-copypage).
 
 ## `<Copy.Rich>`
 
@@ -67,10 +101,32 @@ node. In addition to the shared props:
 | `priority` | `boolean` |
 | `quality` | `number` |
 | `loading` | `'lazy' \| 'eager'` |
+| `node` | `ImageNode`, instead of `field` |
+
+`node` renders an image you already have, such as one inside a `<Copy.Each>` entry. It
+is edited as part of what it came from, so it has no anchor of its own.
 
 A field that is not an image node renders nothing in production, and a labelled
 placeholder in editor mode. A remote source from an undeclared host renders as
 a plain `<img unoptimized>`.
+
+## `<Copy.Each>`
+
+```tsx
+<Copy.Each field="nav.links" scope="_global">
+  {(link, index) => <li><a href={link.href}>{link.label}</a></li>}
+</Copy.Each>
+```
+
+Iterates a [list field](../guides/lists-and-page-fields.mdx#lists). In addition to the
+shared props:
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `children` | `(entry, index) => ReactNode` | Renders one entry: a plain value, or an object of named ones. Required |
+| `empty` | `ReactNode` | Rendered when the list has no entries |
+
+An image inside an entry has a `src` that is ready to serve.
 
 ## `<Copy.Item>`
 
@@ -84,11 +140,13 @@ a plain `<img unoptimized>`.
 | --- | --- | --- |
 | `collection` | `string` | Collection name from the config. Required |
 | `item` | `string` | Item slug. Required |
-| `locale` | `string` | Overrides the route's locale |
+| `locale` | `string` | Overrides the language of the page |
+| `includeDrafts` | `boolean` | Shows a draft to visitors too |
 | `children` | `ReactNode` | Scoped to the item. Required |
 
-Falls back to the default locale's item when the current locale has none.
-Renders nothing when the item does not exist, unless `missingField` is
+Falls back to the default locale's item, field by field, for whatever the current
+locale has not translated. Renders nothing when the item does not exist, or is a draft
+and nobody is signed in, unless `missingField` is
 `'error'`, which throws `UNKNOWN_ITEM`.
 
 ## `<Copy.List>`
@@ -104,13 +162,14 @@ Renders nothing when the item does not exist, unless `missingField` is
 | `collection` | `string` | Collection name. Required |
 | `children` | `(item, index) => ReactNode` | Render function. Required |
 | `limit` | `number` | Maximum items, applied after ordering |
-| `orderBy` | `string` | Field to sort by. Defaults to the schema's `orderBy` |
+| `orderBy` | `string` | Field to sort by. Defaults to the manual order, then the schema's `orderBy` |
 | `direction` | `'asc' \| 'desc'` | Sort direction |
-| `filter` | `(item) => boolean` | Applied after ordering |
+| `filter` | `(item) => boolean` | Applied before ordering and `limit` |
 | `empty` | `ReactNode` | Rendered when nothing is visible |
-| `locale` | `string` | Overrides the route's locale |
+| `locale` | `string` | Overrides the language of the page |
 
-Drafts are hidden outside editor mode. Each row is scoped to its own item.
+Drafts are hidden outside editor mode. Items without a translation are included unless
+`localeFallback` is `'empty'`. Each row is scoped to its own item.
 
 ### `CollectionItem`
 
@@ -123,7 +182,8 @@ interface CollectionItem {
   locale: string
   /** Repo-relative path of the item's YAML file. */
   path: string
-  data: ContentData
+  /** Typed from the collection's schema once `copy-ink types` has run. */
+  data: ItemData
   draft: boolean
   /** Manual position written by the editor's reorder control. */
   order: number | null
@@ -155,13 +215,14 @@ import { CopyProvider } from 'copy-ink/server'
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `scope` | `string` | Absolute. Defaults to the current route |
-| `locale` | `string` | Defaults to the route's locale |
+| `scope` | `string` | Absolute. Defaults to the enclosing `<Copy.Page>`, then the current route |
+| `locale` | `string` | Defaults to the language of the page |
 | `children` | `ReactNode` | Required |
 
 Publishes one scope's content to client components so
 [`useCopy`](./client-api.mdx) works. Put it in the page, not the root layout,
-when it should follow navigation.
+when it should follow navigation. With `scope` and `locale` named, it does not read the
+request and the page can be prerendered.
 
 ## `AdminPage`
 
@@ -169,8 +230,11 @@ when it should follow navigation.
 export { AdminPage as default } from 'copy-ink/admin'
 ```
 
-The sign-in page, mounted at `adminPath`. Signed out it offers a sign-in
-button; signed in it names the user and links back to the site.
+Mounted at [`adminPath`](./configuration.mdx). Signed out it is the sign-in page,
+signed in it opens the content studio.
 
-It reads `?next=` from `searchParams` and returns there after sign-in, so a
-"edit this page" link can send the client straight back where they were.
+It reads two values from `searchParams`: `next`, the path to return to after signing in,
+and `error`, set when a sign-in failed. Without `next`, signing in leads to the studio, so an
+"edit this page" link is `/admin?next=/about`. Only paths on the same site are accepted.
+
+See [the admin page](../guides/admin.mdx).

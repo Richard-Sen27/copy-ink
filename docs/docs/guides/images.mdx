@@ -25,6 +25,13 @@ aboutImg:
 It also accepts `className`, `sizes`, `priority`, `quality` and `loading`, which
 pass straight through to `next/image`.
 
+For an image that is already in hand, such as one inside a
+[list](./lists-and-page-fields.mdx#rendering-a-list), pass `node` instead of `field`:
+
+```tsx
+<Copy.Image node={step.image} />
+```
+
 ## Where files live
 
 Images live **only** in `public/content/…`, mirroring the content tree:
@@ -39,7 +46,8 @@ only serves static files from `public/`, and mirroring avoids both a route
 handler and a copy step at build time.
 
 A `src` without a scheme is relative to that mirror directory. A `src` starting
-with `/` is treated as an absolute public path and used as-is.
+with `/` is treated as an absolute public path and used as-is. One starting with
+`//` is remote, like `https://`.
 
 ## Locale fallback
 
@@ -77,8 +85,8 @@ bandwidth.
 
 If a remote source from an undeclared host does end up in a content file, the
 component renders a plain `<img unoptimized>` rather than throwing. An
-undeclared host is a config gap, not a reason to break the page — but
-`copy-ink check` will tell you about it.
+undeclared host is a config gap, not a reason to break the page.
+`copy-ink check` warns about it (`image-host`).
 
 ### Wiring `next.config`
 
@@ -104,7 +112,9 @@ import the file.
 The editor uploads into the mirror directory for the field's scope and locale,
 and the file lands in the same commit as the text changes. Uploads over
 `images.maxUploadBytes` (8 MB by default) are rejected with a message, not
-silently truncated.
+silently truncated. The file must be a PNG, JPEG, WebP, AVIF or GIF, judged by its
+content as well as its name. SVG is refused, because it can carry scripts and would
+run on your own domain.
 
 The editor checks the size and the host before uploading, so the client gets a
 useful message — and the route handler checks both again before committing,
@@ -124,4 +134,7 @@ npx copy-ink prune --delete   # remove them
 
 Deleting an item or replacing an image leaves the old file behind, because
 nothing else can safely decide it is unreferenced. `prune` is that decision,
-made deliberately.
+made deliberately. It counts an image as used when a content file refers to it, or
+when its public path appears anywhere in your content or source code. If a content
+file cannot be read, `prune` stops without touching anything: it cannot tell which
+images that file uses.

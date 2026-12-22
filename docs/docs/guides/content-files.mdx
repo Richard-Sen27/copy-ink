@@ -56,11 +56,13 @@ aboutImg:
   height: 800
 ```
 
-Three things are going on there:
+The building blocks:
 
 - **Scalars** are fields. `heroTitle` is read as `<Copy field="heroTitle" />`.
 - **Plain mappings are namespaces.** `hero.subtitle` is a dot path into `hero`.
   Nest as deep as you like.
+- **Lists** hold repeating content. See [Lists and page
+  fields](./lists-and-page-fields.mdx).
 - **A mapping carrying `_type` is a typed node**, at any depth. `_type: image`
   makes `aboutImg` an image rather than a namespace containing `src` and `alt`.
 
@@ -114,7 +116,9 @@ _locked:
 legalNotice: "All rights reserved."
 ```
 
-A collection field locks in the config instead:
+A collection field, or a [declared page
+field](./lists-and-page-fields.mdx#declaring-a-pages-fields), locks in the config
+instead:
 
 ```ts
 fields: {
@@ -122,8 +126,8 @@ fields: {
 }
 ```
 
-Either way the value stays fully readable by `<Copy>` and the server API; it is
-simply not editable in the editor.
+Either way the value stays fully readable by `<Copy>` and the server API. The
+editor does not offer it, and the server refuses a publish that changes it.
 
 ## Missing fields
 
@@ -134,13 +138,13 @@ A field referenced in JSX but absent from the YAML is not an error by default.
 | --- | --- | --- |
 | `'empty'` *(default)* | nothing | labelled placeholder |
 | `'key'` | the field path | labelled placeholder |
-| `'error'` | throws | throws |
+| `'error'` | throws | labelled placeholder |
 
 A labelled placeholder matters: the client needs something to click before the
 field has a value.
 
 `copy-ink check` reports fields that JSX references but no file defines
-(`missing-key`), and keys that no JSX reads (dead keys). It reads the static
+(`missing-key`), and keys that nothing reads (`dead-key`). It reads the static
 manifest rather than runtime registrations, so a field inside a branch that
 never renders still counts.
 
@@ -150,6 +154,6 @@ never renders still counts.
 npx copy-ink check
 ```
 
-Naming, reserved words, both-file-forms, missing and dead keys, and locale
-collisions, in one pass. It exits non-zero on errors, so it drops straight into
+Files that are not valid YAML, naming, reserved words, both-file-forms, missing and
+dead keys, and locale collisions, in one pass. It exits non-zero on errors, so it drops straight into
 CI.

@@ -39,7 +39,7 @@ Returns a `CopyAccessor` — the server's `CopyReader` minus `all()`:
 | --- | --- | --- |
 | `get(field)` | `string` | Coerced; `''` when missing |
 | `raw(field)` | `unknown` | The parsed value |
-| `has(field)` | `boolean` | |
+| `has(field)` | `boolean` | `false` when missing or empty |
 | `scope` | `string` | |
 | `locale` | `string` | |
 

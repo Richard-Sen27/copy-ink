@@ -30,22 +30,24 @@ library may be present more than once in a dependency tree.
 | `NOT_SET_UP` | Something read content before `setupCopyInk()` ran |
 | `AMBIGUOUS_CONTENT_FILE` | A scope resolves to both `x.yml` and `x/_index.yml` |
 | `AMBIGUOUS_LOCALE_LAYOUT` | Content exists at the root *and* in a default-locale folder |
+| `SCOPE_NOT_PASSED` | A field without a `scope` on a page that uses `<Copy.Page>`, out of its reach — see [Troubleshooting](../troubleshooting.mdx#scope_not_passed) |
 | `INVALID_SCOPE` | A scope that escapes the content root, or is otherwise unusable |
-| `INVALID_FIELD_PATH` | A field path that is empty or malformed |
+| `INVALID_FIELD_PATH` | A field path that is empty or malformed, or a component pointed at the wrong kind of field |
 | `MISSING_FIELD` | A field has no value and `missingField` is `'error'` |
-| `UNKNOWN_LOCALE` | A locale not present in `locales` |
+| `UNKNOWN_LOCALE` | A locale not present in `locales`, or a second one for the same page |
 | `UNKNOWN_COLLECTION` | A collection name not declared in the config |
-| `UNKNOWN_ITEM` | An item that does not exist and `missingField` is `'error'` |
+| `UNKNOWN_ITEM` | An item that does not exist, or a draft for a visitor, and `missingField` is `'error'` |
 | `DUPLICATE_SLUG` | Item creation would overwrite an existing slug |
 | `INVALID_SLUG` | A published slug that is not `a-lowercase-slug` |
-| `INVALID_CHANGE` | A publish request carried a change kind copy-ink does not know |
+| `INVALID_CHANGE` | A publish request was malformed |
+| `INVALID_VALUE` | A published value breaks a rule of its field |
 | `UNSAFE_PATH` | A write that would land outside the repository |
 | `FIELD_LOCKED` | An edit targeted a field locked by `_locked` or `editable: false` |
 | `NOT_AUTHENTICATED` | No session, or a sign-in that could not be verified |
 | `NOT_AUTHORISED` | A valid session whose user is not on the allowlist |
-| `STALE_BASE` | The branch moved since the editor loaded |
+| `STALE_BASE` | Somebody else changed the same field since the editor loaded it |
 | `BACKEND_ERROR` | The forge refused the write |
-| `UPLOAD_REJECTED` | An upload over `maxUploadBytes`, or from a disallowed host |
+| `UPLOAD_REJECTED` | An upload over `maxUploadBytes`, not an image, or from a disallowed host |
 | `YAML_INVALID` | A content file could not be parsed |
 
 ## Over HTTP

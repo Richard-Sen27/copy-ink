@@ -1,0 +1,201 @@
+---
+sidebar_position: 3.5
+title: Lists and page fields
+description: Declaring the fields of a page, repeating fields, choices, and showing formatted values.
+---
+
+# Lists and page fields
+
+A page's fields need no declaration: the editor infers the kind of input from
+the value a field already holds. Declare a field when you want a proper label, a
+limit, a choice, or a list.
+
+## Declaring a page's fields
+
+```ts title="copy-ink.config.ts"
+pages: {
+  '': {
+    label: 'Home',
+    fields: {
+      'hero.title': { type: 'text', label: 'Title', required: true, maxLength: 60 },
+      'hero.image': { type: 'image', label: 'Large picture' },
+    },
+  },
+  _global: {
+    label: 'Header and footer',
+    fields: {
+      'nav.links': {
+        type: 'list',
+        label: 'Main menu',
+        itemLabel: 'Link',
+        max: 6,
+        of: {
+          fields: {
+            label: { type: 'text', required: true },
+            href: { type: 'text', required: true },
+          },
+        },
+      },
+    },
+  },
+}
+```
+
+The keys of `pages` are scopes: `''` is the home page, `about/team` is
+`/about/team`, `_global` is site-wide content. The keys of `fields` are dot
+paths. The types are the same as in a [collection](./collections.mdx); the
+[configuration reference](../reference/configuration.mdx#field-types) lists them
+all.
+
+A field you leave out keeps working as before. Declared rules are checked on the
+server when somebody publishes, not only in the editor.
+
+## Lists
+
+A `list` field holds repeating content that is too small for a collection: menu
+links, opening hours, a timeline, tags.
+
+| | Use |
+| --- | --- |
+| Every entry has a page of its own, or there are many | a [collection](./collections.mdx) |
+| The entries only appear together, on one page | a `list` field |
+
+`of` says what an entry is. Either one value:
+
+```ts
+stockists: { type: 'list', label: 'Shops', itemLabel: 'Shop', of: { type: 'text' } }
+```
+
+```yaml
+stockists:
+  - "Harbour store"
+  - "Museum shop"
+```
+
+or a group of named fields:
+
+```ts
+hours: {
+  type: 'list',
+  itemLabel: 'Line',
+  max: 7,
+  of: {
+    fields: {
+      days: { type: 'text', required: true },
+      time: { type: 'text', required: true },
+    },
+  },
+}
+```
+
+```yaml
+hours:
+  - days: "Thursday"
+    time: "12:00 – 17:00"
+```
+
+An entry can hold images and, inside a group, another list. It cannot *be* a
+list, and a field inside an entry cannot be locked on its own: lock the list.
+
+### Rendering a list
+
+```tsx
+<ul>
+  <Copy.Each field="nav.links" scope="_global" empty={<li>No links yet</li>}>
+    {(link, index) => <li><a href={link.href}>{link.label}</a></li>}
+  </Copy.Each>
+</ul>
+```
+
+The entry is typed once `copy-ink types` has run. You do not need a `key`.
+
+An image inside an entry goes through `<Copy.Image>` with `node`:
+
+```tsx
+<Copy.Each field="process.steps">
+  {(step) => (
+    <li>
+      <Copy.Image node={step.image} sizes="24vw" />
+      <h3>{step.title}</h3>
+    </li>
+  )}
+</Copy.Each>
+```
+
+A visitor gets what your function returned and nothing else. For an editor the
+entries share one wrapper without a box of its own. Flex, grid and `gap` are not
+affected, but a selector that counts direct children, such as `ul > li`, does
+notice it.
+
+### Lists and translations
+
+A translated list replaces the whole list. If `content/de/courses.yml` has
+`dates`, the German page shows exactly those entries and takes nothing from the
+English ones. That includes values which are the same in every language, such as
+prices and images: they have to be repeated.
+
+This is deliberate. Entries have no identity, so matching the third German entry
+with the third English one would put the wrong price on a course as soon as
+somebody added or moved a line in one language. As long as the German file has
+no `dates` at all, the English list is shown.
+
+If entries need to share values between languages, make them a collection. Its
+items are matched by slug and fall back field by field.
+
+## Choices
+
+A `select` stores one of a fixed set of values, or several with `multiple`:
+
+```ts
+topics: {
+  type: 'select',
+  multiple: true,
+  options: [
+    { value: 'firing', label: 'Firing', labels: { de: 'Brennen' } },
+    { value: 'clay', label: 'Clay', labels: { de: 'Ton' } },
+  ],
+}
+```
+
+The file contains the values, `[firing, clay]`. `label` is what people read, and
+`labels` has it in other languages. A language without a label of its own uses
+`label`. A plain string is both value and label.
+
+Use `getOptions` to show the label on the site:
+
+```tsx
+import { getOptions } from 'copy-ink/server'
+
+const topics = await getOptions({ collection: 'articles', field: 'topics' })
+
+topics.label('firing')            // "Firing", or "Brennen" on a German page
+topics.label(['firing', 'clay'])  // "Firing, Clay"
+topics.options                    // every option, for example for a filter
+```
+
+For a page's field pass `scope` instead of `collection`. A field inside a list
+is addressed through it: `dates.level`.
+
+## Dates, prices and labels
+
+A stored value is often not what the page should say. `format` turns one into
+the other:
+
+```tsx
+<Copy field="topics" format={topics.label} />
+
+<Copy
+  field="price"
+  format={(price, { locale }) =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(price)
+  }
+/>
+```
+
+Visitors get the returned text. Editors can click it and change the value behind
+it, which they could not do if you formatted the value yourself and rendered a
+plain string.
+
+`format` runs on the server and is not called when the field has no value. If it
+throws, for instance on a mistyped date, development shows the error; a live
+page shows the stored value and logs the problem.

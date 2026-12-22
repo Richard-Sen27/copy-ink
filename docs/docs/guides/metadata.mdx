@@ -27,7 +27,35 @@ export { generateMetadata } from 'copy-ink/server'
 That is as automatic as Next allows — a page must export the function itself,
 so there is no way for a library to install it for you.
 
-It returns `title`, `description`, and an `openGraph` block mirroring both.
+It returns everything in the block that Next understands as metadata. `title` and
+`description` are repeated in `openGraph`, unless you set them there yourself.
+
+```yaml
+meta:
+  title: "About us"
+  description: "Who we are and what we build."
+  robots:
+    index: false
+  alternates:
+    canonical: "https://example.com/about"
+  openGraph:
+    images:
+      - _type: image
+        src: "social.png"
+        alt: "The workshop"
+        width: 1200
+        height: 630
+```
+
+An image node becomes the `{ url, alt, width, height }` Next expects, resolved like
+any other image, translations included.
+
+The accepted keys are the ones of Next's `Metadata`: `title`, `description`,
+`keywords`, `applicationName`, `authors`, `creator`, `publisher`, `category`,
+`classification`, `referrer`, `robots`, `alternates`, `openGraph`, `twitter`,
+`facebook`, `pinterest`, `icons`, `manifest`, `verification`, `appleWebApp`,
+`appLinks`, `itunes`, `formatDetection`, `abstract`, `archives`, `assets`,
+`bookmarks`, `generator` and `other`. Any other key is ignored.
 
 ## Composing with your own metadata
 
@@ -65,8 +93,8 @@ export async function generateMetadata({ params }) {
   const post = await getItem('posts', slug)
 
   return {
-    title: post?.data.title as string,
-    description: post?.data.excerpt as string,
+    title: post?.data.title,
+    description: post?.data.excerpt,
   }
 }
 ```
@@ -81,10 +109,5 @@ The flag marks the project as metadata-driven. It does not — and cannot —
 export `generateMetadata` on your behalf; a page must still export it itself,
 as above.
 
-:::caution
-With the flag on, `copy-ink check` reports `meta-conflict` for any content file
-carrying a root `meta:` key, on the grounds that `meta` is then owned by
-copy-ink rather than by you. In practice that flags the very files you meant to
-write, so leave `autoMetadata` off and use `export { generateMetadata }` until
-that check is settled.
-:::
+With the flag on, `copy-ink check` also reports `meta-conflict` when `meta` is not a
+block, or contains a key that is not page metadata, which is usually a typo.

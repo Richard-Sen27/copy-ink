@@ -36,7 +36,7 @@ npx copy-ink init
 ```
 
 Writes everything on this page and in the [quick start](./quick-start.mdx) —
-config, setup module, middleware, route handler, sign-in page, a first content
+config, setup module, `proxy.ts` (`middleware.ts` before Next 16), route handler, sign-in page, a first content
 file — and edits your root layout, `tsconfig.json` and `package.json` to match.
 `--dry-run` prints the plan first, and nothing is overwritten without `--force`.
 
@@ -78,5 +78,5 @@ explains the mapping.
 ## What comes next
 
 The config alone renders nothing yet — Next needs four small pieces of wiring
-(a setup module, the root layout, middleware and a route handler). The
+(a setup module, the root layout, a proxy file and a route handler). The
 [quick start](./quick-start.mdx) walks through all of them in order.

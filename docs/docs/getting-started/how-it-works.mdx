@@ -12,7 +12,7 @@ them apart.
 ## A visitor's request
 
 ```
-request ──▶ middleware stamps x-copy-ink-path
+request ──▶ proxy.ts stamps x-copy-ink-path
         ──▶ Server Component renders <Copy field="heroTitle" />
         ──▶ runtime resolves scope from the path
         ──▶ ContentStore reads content/<locale>/<scope>.yml
@@ -28,7 +28,7 @@ caches parsed documents per process and invalidates after a write.
 
 ## An editor's request
 
-The client visits `/admin`, signs in, and the route handler sets an httpOnly
+The client opens `/admin`, signs in, and the route handler sets an httpOnly
 session cookie. From then on:
 
 ```
@@ -61,13 +61,18 @@ entirely, so the "3 changes" badge never overstates.
 Publishing posts the changeset to the route handler, which:
 
 1. Requires a session and re-checks it against `auth.allowlist`.
-2. Turns the changes into file writes, round-tripping each YAML document so
+2. Checks every value against its field: type, limits, options, locks, image
+   hosts and upload sizes. One bad value rejects the whole publish.
+3. Turns the changes into file writes, round-tripping each YAML document so
    comments and formatting survive.
-3. Asks the backend to commit them — one commit, with the base SHA attached.
-4. Invalidates the content cache.
+4. Asks the backend to commit them, as one commit.
+5. Invalidates the content cache.
 
-If the branch moved since the editor loaded, the write is rejected with a
-`STALE_BASE` error rather than merged. There is no merging in v1.
+Changes are applied to the branch as it is at that moment, not to the files the
+site was built from. If somebody else has changed the *same field* in the
+meantime, nothing is written and the answer is a `STALE_BASE` error naming that
+field. Edits to other fields, even in the same file, do not get in each other's
+way.
 
 The commit triggers your normal deployment. That is the point: there is no
 runtime that has to know about the change, because the change *is* the source.
@@ -75,8 +80,8 @@ runtime that has to know about the change, because the change *is* the source.
 ## Why deploy latency is a feature, not a bug
 
 Content becomes live when the site redeploys — commit, rebuild, deploy, usually
-one to three minutes. The editor says *"Published — live in about two
-minutes."* for exactly that reason. Unexplained, that gap reads as broken.
+one to three minutes. The editor says that the site is being rebuilt, and shows
+when a page is still behind. Unexplained, that gap reads as broken.
 
 In exchange, the site has no database, no CMS process, no cache to invalidate,
 no admin backup to take, and a full content history in `git log`.
@@ -89,8 +94,9 @@ no admin backup to take, and a full content history in `git log`.
 | Server API | `copy-ink/server` | Server only |
 | Client hook | `copy-ink/client` | Client only |
 | Config | `copy-ink/config` | Build and server |
-| Middleware | `copy-ink/middleware` | Edge |
-| Sign-in page | `copy-ink/admin` | Server |
-| Editor | `copy-ink/editor` | Client, lazily, only with a session |
+| Proxy (middleware) | `copy-ink/middleware` | Before each request |
+| Markdown | `copy-ink/rich` | Anywhere |
+| Sign-in page and studio | `copy-ink/admin` | Server; the studio on the client, only with a session |
+| On-page editor | `copy-ink/editor` | Client, lazily, only with a session |
 
 `copy-ink/editor` is never imported by your code — the loader pulls it in.

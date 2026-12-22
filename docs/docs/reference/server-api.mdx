@@ -30,7 +30,7 @@ export default setupCopyInk(config)
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `root` | `string` | `process.cwd()` | Project root |
-| `cache` | `boolean` | `true` | Cache parsed documents per process |
+| `cache` | `boolean` | on in production | Cache parsed documents per process |
 | `sessions` | `SessionStore` | in-memory | See [Sessions](#sessions) |
 | `fs` | `ContentFs` | Node's | Filesystem adapter, for tests and non-Node hosts |
 | `requestPath` | `() => Promise<string \| null>` | Next headers | Override route resolution |
@@ -44,7 +44,7 @@ tests.
 
 ### `PATH_HEADER`
 
-The header name the middleware stamps the pathname onto. Exported so a custom
+The header name `proxy.ts` stamps the pathname onto. Exported so a custom
 host can set it itself.
 
 ## Reading content
@@ -66,7 +66,7 @@ Returns a `CopyReader`:
 | --- | --- | --- |
 | `get(field)` | `string` | Coerced; `''` when missing |
 | `raw(field)` | `unknown` | The parsed value, including typed nodes |
-| `has(field)` | `boolean` | |
+| `has(field)` | `boolean` | `false` when missing or empty |
 | `all()` | `ContentData` | The whole parsed document |
 | `scope` | `string` | Resolved scope |
 | `locale` | `string` | Resolved locale |
@@ -74,10 +74,51 @@ Returns a `CopyReader`:
 Without an explicit `scope` this reads request headers, which makes the page
 dynamic. Pass one to keep a page statically prerenderable.
 
+### `setCopyLocale(locale)`
+
+```tsx
+export default async function Page({ params }) {
+  const { lang } = await params
+  setCopyLocale(lang)
+  // …
+}
+```
+
+Names the language of the page being rendered. From then on every component and every
+function on this page uses it, unless given a `locale` of its own, and nothing has to
+read the request to find out. [`<Copy.Page locale>`](./components.mdx#copypage) calls it
+for you.
+
+Call it first in every page, layout and `generateMetadata` that reads content. It lasts for one render, so pages
+being prerendered at the same time do not affect each other. Outside a render, in
+`generateStaticParams` or a route handler, it has no effect; pass `locale` there.
+
+Throws `UNKNOWN_LOCALE` for a language that is not in `locales`, and when the page has
+already been given a different one.
+
+### `getOptions(request)`
+
+```ts
+const { label, options } = await getOptions({ collection: 'projects', field: 'kind' })
+```
+
+| Option | Type | |
+| --- | --- | --- |
+| `collection` | `string` | The collection the field belongs to |
+| `scope` | `string` | Or the page, for a field declared in `pages` |
+| `field` | `string` | A `select` field. Inside a list: `dates.level` |
+| `locale` | `string` | Defaults to the language of the page |
+
+`label(value)` returns what a stored value is called, joining several with commas. A value
+the config no longer lists is returned as it is. `options` has them all as
+`{ value, label }`. `label` can be passed to [`<Copy format>`](./components.mdx#copy).
+Throws `INVALID_FIELD_PATH` when the field is not a declared `select`.
+
 ### `getItem(collection, slug, options?)`
 
-Returns a `CollectionItem` or `null`, with the same default-locale fallback as
-`<Copy.Item>`. Options: `{ locale }`.
+Returns a `CollectionItem` or `null`, with the same fallback to the default locale as
+`<Copy.Item>`. A draft is `null` unless somebody is signed in. Options:
+`{ locale, includeDrafts }`.
 
 ### `getList(collection, options?)`
 
@@ -95,7 +136,9 @@ drafts excluded.
 
 ### `getSlugs(collection, options?)`
 
-`getList(...).map(item => item.slug)`, for `generateStaticParams`.
+`getList(...).map(item => item.slug)`, for `generateStaticParams`. Drafts are left out;
+items without a translation are included. With several languages pass `locale`, since
+there is no page to take it from.
 
 ### `getMetadata(options?)` and `generateMetadata()`
 
@@ -103,8 +146,8 @@ drafts excluded.
 export { generateMetadata } from 'copy-ink/server'
 ```
 
-`getMetadata` reads a route's `meta:` block and returns `{ title, description,
-openGraph }`. `generateMetadata` is the zero-argument form for re-export. See
+`getMetadata` reads a route's `meta:` block and returns it as Next metadata, with title
+and description repeated in `openGraph`. Options: `{ scope, locale }`. `generateMetadata` is the zero-argument form for re-export. See
 [Page metadata](../guides/metadata.mdx).
 
 ## Route handler
@@ -235,6 +278,8 @@ interface ContentBackend {
   read(path: string): Promise<Uint8Array>
   list(prefix: string): Promise<string[]>
   headSha(): Promise<string | null>
+  /** Optional: the branch as it is now. Enables conflict checks per field. */
+  snapshot?(): Promise<ContentSnapshot | null>
   commit(
     changes: FileChange[],
     baseSha: string | null,
@@ -243,6 +288,8 @@ interface ContentBackend {
   ): Promise<CommitResult>
 }
 ```
+
+See [Writing your own](../guides/auth-and-backends.mdx#writing-your-own).
 
 ## Content store
 
@@ -256,3 +303,14 @@ interface ContentBackend {
 
 `CopyInkError`, `isCopyInkError`, and the `CopyInkErrorCode` union — see
 [Errors](./errors.mdx).
+
+| Export | Description |
+| --- | --- |
+| `isImageNode(value)` | Whether a value read with `raw()` is an image |
+| `isRemoteSrc(src)` | Whether an image source is on another host |
+| `isAllowedHost(host, allowedHosts)` | The check behind `images.allowedHosts` |
+
+## `copy-ink/rich`
+
+`renderMarkdown(source)` returns React elements, `markdownToPlainText(source)` a string. See
+[Rich text](../guides/rich-text.mdx#markdown-outside-copyrich).

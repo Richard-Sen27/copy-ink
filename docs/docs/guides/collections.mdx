@@ -58,8 +58,8 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
 }
 ```
 
-Everything inside `<Copy.Item>` resolves against that item. A missing item
-renders nothing, unless `missingField: 'error'` is set, in which case it throws
+Everything inside `<Copy.Item>` resolves against that item. A missing item, or a
+draft when nobody is signed in, renders nothing, unless `missingField: 'error'` is set, in which case it throws
 `UNKNOWN_ITEM`.
 
 ## A list
@@ -80,7 +80,7 @@ item, so bare `<Copy field="…">` inside resolves there.
 
 `<Copy.List>` also takes:
 
-- `filter` — `(item) => boolean`, run after ordering
+- `filter` — `(item) => boolean`, run before sorting and `limit`
 - `empty` — a fallback rendered when nothing is visible
 - `locale` — read another locale's items
 
@@ -106,9 +106,20 @@ export async function generateStaticParams() {
 
 ## Drafts
 
-An item with `_draft: true` is hidden from `<Copy.List>` and `getList` outside
-editor mode, so it never publishes by accident. In editor mode it is listed, so
-the client can find it and publish it.
+An item with `_draft: true` does not exist for visitors. `<Copy.List>` and
+`getList` leave it out, `<Copy.Item>` renders nothing, `getItem` returns `null`,
+and `getSlugs` skips it. For somebody signed in, the components and `getItem` do
+show it, so the client can find it and publish it.
+
+Answer `null` with a 404, or a visitor who guesses the address gets an empty page:
+
+```tsx
+const post = await getItem('posts', slug)
+if (!post) notFound()
+```
+
+Pass `includeDrafts` to `<Copy.Item>`, `getItem` or `getList` to show drafts to
+everybody, for example on a staging site.
 
 ```yaml title="content/_collections/posts/hello-world.yml"
 _draft: true
@@ -121,16 +132,36 @@ know the key exists.
 
 ## Ordering
 
-Three layers, in priority order:
+The first of these that applies:
 
-1. `_order` on the item — set by drag-and-drop in the editor.
-2. `orderBy` passed to `<Copy.List>` / `getList`.
+1. `orderBy` passed to `<Copy.List>` or `getList`.
+2. `_order` on the items, which the editor writes when somebody arranges them by
+   hand.
 3. `orderBy` on the collection schema.
+4. The slug.
+
+An item added after the list was arranged has no position yet. With an `orderBy`
+in the schema it goes first, because a new post belongs on top; without one it
+goes last.
+
+An item that lacks the field being sorted by comes last in both directions.
+
+## Translations
+
+On a site with several languages a list contains every item of the default
+language. One that has not been translated shows its original text, field by field,
+and so do its page and its entry in `getSlugs`. Set
+[`localeFallback: 'empty'`](./localisation.mdx#fallback) to leave untranslated
+items out.
+
+A translation inherits `_draft` and `_order`. To publish a translation of a
+draft on its own, its file needs `_draft: false`; leaving the key out is not
+enough.
 
 ## Opening an item
 
-The editor's Content panel lists a collection's items with an **Open** button,
-which needs to know the route that renders one. `copy-ink types` works that out
+The editor and the studio link each item to its page, which needs the route that
+renders one. `copy-ink types` works that out
 from your JSX — a page file that names the collection and sits under a dynamic
 segment is the item route:
 
@@ -138,7 +169,7 @@ segment is the item route:
 app/blog/[slug]/page.tsx   ->   /blog/[slug]
 ```
 
-Nothing to configure, but it does mean the button only appears after `types`
+Nothing to configure, but it does mean the links only appear after `types`
 has run. When the scan cannot tell — more than one dynamic segment in the route
 — declare it instead:
 
@@ -151,9 +182,13 @@ An explicit `route` always wins over the scan.
 ## Slugs
 
 New items get a slug generated from the `slugFrom` field, checked for
-uniqueness, and editable before the first save. After that the slug is the
-item's identity — the file name and the URL — so the editor does not offer to
-change it. Renaming is a developer operation: move the file and add a redirect.
+uniqueness, and editable. The slug is the file name and the last part of the URL. Accents and umlauts are spelled out, and a title in a script without a
+Latin spelling gets a neutral slug such as `item-1x4k9`.
+
+An editor can change it later as the item's web address, and so can the [publish
+API](../reference/http-api.mdx#post-publish). That renames the file in one language and
+moves its images along. Old links are not redirected, and code that names the old slug has to be
+changed by hand.
 
 ## Item creation is developer-free
 

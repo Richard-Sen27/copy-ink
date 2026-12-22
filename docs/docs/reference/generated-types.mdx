@@ -15,21 +15,23 @@ An AST scan of your JSX, written to `.copy-ink/`:
 | File | Contents |
 | --- | --- |
 | `manifest.json` | Every `<Copy>` usage — component, field, resolved scope, collection, item, locale, and source location — plus the route rendering each collection's items |
-| `copy-ink-env.d.ts` | Module augmentation: field, scope, collection and locale unions, plus each collection's item shape |
+| `copy-ink-env.d.ts` | Module augmentation: field, scope, collection and locale unions, plus the shape of each collection's items and of each page's declared fields |
 | `image-hosts.json` | The `allowedHosts` array, for `next.config` |
 
 ## Wiring it up
 
-Add `.copy-ink` to your tsconfig `include`:
+Add `.copy-ink/*.d.ts` to your tsconfig `include`:
 
 ```json title="tsconfig.json"
 {
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".copy-ink"]
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".copy-ink/*.d.ts"]
 }
 ```
 
-`copy-ink doctor` warns (`tsconfig-include`) when this is missing — without it
-the generated declarations are never loaded and autocomplete stays empty.
+The pattern matters. TypeScript skips folders that start with a dot, so the bare
+`.copy-ink` that earlier versions recommended matches nothing. `copy-ink doctor` warns
+(`tsconfig-include`) about both a missing and a bare entry: without the declarations
+autocomplete stays empty and `data` untyped.
 
 `.copy-ink/` is generated output. Add it to `.gitignore` and regenerate in CI,
 or commit it — either works, but pick one.
@@ -50,6 +52,13 @@ declare module 'copy-ink' {
       readonly title: string
       readonly date?: string
       readonly cover?: ImageNode
+      readonly status?: 'draft' | 'live'
+    }
+  }
+
+  interface CopyInkPageData {
+    readonly courses: {
+      readonly dates?: readonly { readonly date: string; readonly price?: number }[]
     }
   }
 }
@@ -63,6 +72,19 @@ Fields come from three places: every `<Copy>` usage in your JSX, every path
 present in a YAML file (whether anything reads it or not), and every collection
 field in the config. `meta` and its children are excluded — that block is
 metadata, not copy.
+
+## What is typed
+
+- `getItem` and `getList` return `data` in the shape of the collection. A `select` is a
+  union of its values, and a field that is not `required` may be `undefined`.
+- `<Copy.Each>` passes typed entries, and `<Copy format>` a typed value. With a
+  literal `scope` the type is that page's field; without one it is the union of every
+  field of that name.
+- A field nothing declares is `any` in those two places, so code compiles before
+  `types` has run.
+
+`ItemData<'posts'>`, `ListEntry<'nav.links', '_global'>` and `ValueOf<'price', 'work'>`
+from `copy-ink` name these types for your own components.
 
 ## Suggestions, not constraints
 
@@ -94,7 +116,7 @@ variable). Unresolvable entries record `scope: null` rather than guessing, and
 
 - After adding or renaming a `<Copy>` usage
 - After adding a key to a content file
-- After changing `collections` or `locales`
+- After changing `collections`, `pages` or `locales`
 - After changing `images.allowedHosts` — plus a `next dev` restart
 
 A `predev` / `prebuild` script keeps it honest:

@@ -101,10 +101,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 session exists does it render a small loader that pulls the editor in as its own
 lazily-imported chunk.
 
-## 4. Add the middleware
+## 4. Add the proxy file
 
-```ts title="middleware.ts"
-export { copyInkMiddleware as middleware } from 'copy-ink/middleware'
+```ts title="proxy.ts"
+export { copyInkProxy as proxy } from 'copy-ink/middleware'
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
@@ -115,15 +115,25 @@ This stamps the request pathname onto a header so Server Components can resolve
 the current route. `usePathname()` is deliberately not used: it is unavailable
 on the server and breaks with route groups, rewrites and locale prefixes.
 
-Already have middleware? Compose it:
+:::note[Next 15]
+Next 16 renamed `middleware.ts` to `proxy.ts`. On Next 15 name the file
+`middleware.ts` and export `copyInkMiddleware as middleware`. Have only one of the
+two: Next refuses to build a project with both.
+:::
 
-```ts title="middleware.ts"
-import { createCopyInkMiddleware } from 'copy-ink/middleware'
+Already have a proxy? Compose it:
 
-export const middleware = createCopyInkMiddleware({
+```ts title="proxy.ts"
+import { createCopyInkProxy } from 'copy-ink/middleware'
+
+export const proxy = createCopyInkProxy({
   before: (request) => yourOwnLogic(request),
 })
 ```
+
+`before` may return nothing, a redirect, a rewrite or `NextResponse.next()`. After
+a rewrite, copy-ink still sees the address the visitor asked for. On Next 15 the
+same function is called `createCopyInkMiddleware`.
 
 At this point content renders. Add a `<Copy>` to a page and check it:
 
@@ -153,6 +163,20 @@ anything here — and the failure would show up at request time, not at build.
 export { AdminPage as default } from 'copy-ink/admin'
 ```
 
+This is the sign-in page and, once signed in, the studio. See [the admin
+page](../guides/admin.mdx) for a layout without your header and footer.
+
+### Load the generated types
+
+```json title="tsconfig.json"
+{
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".copy-ink/*.d.ts"]
+}
+```
+
+Spell out `/*.d.ts`: TypeScript skips folders that start with a dot, so a plain
+`.copy-ink` matches nothing. `npx copy-ink types` writes the files.
+
 ## 6. Wire remote image hosts
 
 ```js title="next.config.mjs"
@@ -177,14 +201,17 @@ npx copy-ink doctor
 ```
 
 `doctor` reads your config, the environment and your Next files, then reports
-what is missing: no middleware, a handler mounted without its runtime, a
+what is missing: no proxy file, a handler mounted without its runtime, a
 `next.config` that never imports `image-hosts.json`, absent credentials. Fix
 what it reports and you are done.
 
 ## Where to go next
 
+- [The playground](https://github.com/Richard-Sen27/copy-ink/tree/main/examples/playground)
+  — a complete site in two languages, to try editing on or to copy from.
 - [How it works](./how-it-works.mdx) — what actually happens on a request.
 - [Content files](../guides/content-files.mdx) — the YAML shape and the route
   mapping.
 - [Components](../guides/components.mdx) — `<Copy>`, scopes and resolution.
-- [The editor](../guides/editor.mdx) — what your client sees.
+- [Editing the site](../guides/editor.mdx) — a guide to hand to your client.
+- [The admin page](../guides/admin.mdx) — the studio and how to set it up.

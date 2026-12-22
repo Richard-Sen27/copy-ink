@@ -42,12 +42,31 @@ segment (`/de/about`) resolves to that locale, everything else to
 `defaultLocale`. Pass `locale` explicitly to any component or server function to
 override it.
 
+Reading the route makes a page dynamic. To prerender a site with several
+languages, name the language once per page with `setCopyLocale`:
+
+```tsx title="app/[lang]/layout.tsx"
+import { setCopyLocale } from 'copy-ink/server'
+
+export default async function Layout({ children, params }) {
+  const { lang } = await params
+  setCopyLocale(lang)
+  // …
+}
+```
+
+Call it first thing in every page **and** every layout. Next renders the two side by
+side, and renders only the page when a visitor moves between pages. After that, no
+component or server function below needs a `locale`. More in [scope and
+rendering](./components.mdx#scope-and-rendering).
+
 copy-ink does not route for you. Use Next's own i18n routing (or your own
 segment) and copy-ink follows the resulting pathname.
 
 ## Fallback
 
-`localeFallback` decides what happens when a locale's file is missing a field:
+`localeFallback` decides what happens when a locale has no value for a field,
+whether its file lacks the field or does not exist:
 
 | Value | Behaviour |
 | --- | --- |
@@ -57,6 +76,17 @@ segment) and copy-ink follows the resulting pathname.
 Falling back is usually right for a site being translated incrementally — a
 half-translated page beats an empty one. `'empty'` is the honest choice when a
 missing translation should be visible rather than papered over.
+
+The fallback works field by field, for pages and for collection items. Two things
+to know:
+
+- A field that is there but blank, `subtitle: ""`, is a decision and stays blank.
+- A list is one value. A translated list [replaces the whole
+  list](./lists-and-page-fields.mdx#lists-and-translations).
+
+Lists of collection items follow the same setting: with `'default'` they include
+items that are not translated yet, with `'empty'` they do not. An item inherits
+`_draft` and `_order` from the default language.
 
 Images fall back independently: see
 [locale fallback for images](./images.mdx#locale-fallback).
@@ -84,8 +114,10 @@ npx copy-ink migrate --locale-folders --dry-run   # preview
 npx copy-ink migrate --locale-folders             # do it
 ```
 
-That is a pure file move — content is never rewritten — and it moves the public
-image mirror alongside. Afterwards the project is in foldered mode and the
+The files move, and the public image mirror with them. Absolute image paths in the
+content, `/content/about/hero.png`, are updated to the new place; nothing else in
+the files changes. Paths in your source code are not touched, and the command warns
+about each file that contains one (`image-path-in-code`). Afterwards the project is in foldered mode and the
 collision is gone.
 
 If you know the site will be multi-locale, start foldered and skip the whole
@@ -93,7 +125,7 @@ question.
 
 ## The editor
 
-The floating toolbar has a locale switcher. Switching changes which locale the
-client is editing; the page itself is not re-routed, so they see the same page
-with the other locale's content. Changes to different locales accumulate in the
-same changeset and publish in one commit.
+The editor's menu switches to the same page in another language, and the studio has a language
+switch of its own. Unpublished changes in all languages are kept together and
+publish in one commit. Fields that still show the default language are marked, and the
+studio can list them.

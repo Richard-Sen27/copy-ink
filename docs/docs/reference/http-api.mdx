@@ -35,7 +35,8 @@ a response.
 | Anything else known | 400 | the `CopyInkErrorCode` |
 | Unexpected | 500 | `UNKNOWN` |
 
-Errors are JSON: `{ "error": "…", "code": "…" }`.
+Errors are JSON: `{ "error": "…", "code": "…" }`. The details of an unexpected one are in the
+server log only.
 
 ## Routes
 
@@ -78,11 +79,12 @@ One scope's parsed document.
 | `locale` | `defaultLocale` |
 
 ```json
-{ "scope": "about", "locale": "en", "exists": true, "data": { "heroTitle": "Hello!" } }
+{ "scope": "about", "locale": "de", "exists": true, "data": { "heroTitle": "Hallo!", "hint": "New" }, "inherited": ["hint"] }
 ```
 
-No locale fallback here — the editor needs to know what this locale's file
-actually contains, not what a visitor would see.
+`data` is what a visitor sees. `inherited` lists the paths whose value comes from the
+default locale because this one has none, and `exists` says whether this locale has a file
+of its own.
 
 ### `GET /collections`
 
@@ -97,9 +99,12 @@ One collection's schema and items, drafts included.
 {
   "locale": "en",
   "collection": { "name": "posts", "label": "Blog posts", "slugFrom": "title", "fields": { } },
-  "items": [{ "slug": "hello-world", "draft": false, "order": null, "values": { } }]
+  "items": [{ "slug": "hello-world", "draft": false, "order": null, "values": { }, "translated": true, "inherited": [] }]
 }
 ```
+
+Items without a translation are included, with `translated: false`. Option labels are in the
+requested language.
 
 ### `GET /sitemap`
 
@@ -113,6 +118,14 @@ editor's site map panel.
 ```json
 { "locale": "en", "scopes": [{ "scope": "about", "path": "content/en/about/_index.yml" }] }
 ```
+
+### `GET /studio`
+
+All pages and collections with their fields, values and schemas, in one answer.
+
+| Query | Default |
+| --- | --- |
+| `locale` | `defaultLocale` |
 
 ### `POST /publish`
 
@@ -143,14 +156,22 @@ Each change carries a `kind`:
 | `image` | `scope`, `locale`, `field`, `before`, `path`, `filename`, `width`, `height`, `alt`, `data` (base64) |
 | `item-create` | `collection`, `locale`, `slug`, `values` |
 | `item-delete` | `collection`, `locale`, `slug` |
+| `item-rename` | `collection`, `locale`, `slug`, `nextSlug` |
 | `item-draft` | `collection`, `locale`, `slug`, `draft` |
-| `item-reorder` | `collection`, `locale`, `order` (slugs, in order) |
+| `item-reorder` | `collection`, `locale`, `order` (slugs, in order; empty removes the manual order) |
 
 An image's bytes travel in the same request as the text, so an upload and the
 copy referring to it land in one commit.
 
-`message` is optional; without one, it is built with attribution to the
-signed-in user. `baseSha` may be `null`, which skips the concurrency check.
+`message` is the subject of the commit and optional. Attribution to the signed-in user is
+always added.
+
+`before` is the value the person was shown. If the branch now has another one, the publish
+is refused. `baseSha` is only used with a backend that has no `snapshot()`; `null` skips its
+check.
+
+Every value is checked first: its type and limits, the options of a choice, locks, image
+hosts, and that an upload really is an image. One failure rejects the whole request.
 
 ```json
 { "ok": true, "commitSha": "e4f5a6b", "url": "https://github.com/you/site/commit/e4f5a6b" }
@@ -159,11 +180,26 @@ signed-in user. `baseSha` may be `null`, which skips the concurrency check.
 | Failure | Status | Code |
 | --- | --- | --- |
 | Empty changeset | 400 | `EMPTY` |
-| The branch moved | 409 | `STALE_BASE` |
+| A value breaks a rule of its field | 400 | `INVALID_VALUE` |
+| A locked field | 400 | `FIELD_LOCKED` |
+| Somebody else changed the same field | 409 | `STALE_BASE` |
 | The forge refused | 502 | `BACKEND_ERROR` |
 
-A 409 is the concurrency guard: the editor tells the client someone else changed
-the page and asks them to reload. There is no merging in v1.
+A 409 lists what changed. Nothing has been written:
+
+```json
+{
+  "ok": false,
+  "code": "STALE_BASE",
+  "error": "Someone else changed this in the meantime.",
+  "conflicts": [{ "scope": "about", "locale": "en", "field": "heroTitle", "theirs": "Welcome!" }]
+}
+```
+
+`field` is `null` when the whole item is gone. The list is empty when the backend cannot say
+what changed.
+
+A request that a browser sends from another site is refused.
 
 ## Unknown routes
 

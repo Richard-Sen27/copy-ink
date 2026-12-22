@@ -24,7 +24,7 @@ editor autocomplete. Every key is optional.
 | `publicDir` | `string` | `'public'` | Next's static directory |
 | `defaultLocale` | `string` | `'en'` | Locale used when a route has no locale prefix |
 | `locales` | `string[]` | `[defaultLocale]` | Every declared locale. Must contain `defaultLocale` |
-| `autoMetadata` | `boolean` | `false` | Marks the project metadata-driven — see [Page metadata](../guides/metadata.mdx#autometadata) |
+| `autoMetadata` | `boolean` | `false` | Makes `check` lint `meta:` blocks — see [Page metadata](../guides/metadata.mdx#autometadata) |
 | `missingField` | `'empty' \| 'key' \| 'error'` | `'empty'` | What a field with no value renders |
 | `localeFallback` | `'default' \| 'empty'` | `'default'` | What a missing translation falls back to |
 | `apiPath` | `string` | `'/api/copy-ink'` | Mount point of the route handler |
@@ -32,6 +32,8 @@ editor autocomplete. Every key is optional.
 | `images` | `ImagesConfig` | — | See below |
 | `auth` | `AuthConfig` | — | See below |
 | `backend` | `BackendConfig` | — | See below |
+| `siteUrl` | `string` | `COPY_INK_SITE_URL` | Public address of the site — see [`siteUrl`](#siteurl) |
+| `pages` | `Record<string, PageSchema>` | `{}` | See below |
 | `collections` | `Record<string, CollectionSchema>` | `{}` | See below |
 
 `contentDir` and `publicDir` are normalised — a leading or trailing `/` is
@@ -44,11 +46,23 @@ start with `/` and never end with one.
 | --- | --- | --- |
 | `'empty'` | renders nothing | labelled placeholder |
 | `'key'` | renders the field path | labelled placeholder |
-| `'error'` | throws `MISSING_FIELD` | throws |
+| `'error'` | throws `MISSING_FIELD` | labelled placeholder |
 
 `'key'` is useful during a content migration, when seeing `hero.subtitle` on the
 page is more informative than seeing a gap. `'error'` also makes
 `<Copy.Item>` throw `UNKNOWN_ITEM` for an item that does not exist.
+
+### `siteUrl`
+
+```ts
+siteUrl: 'https://example.com'
+```
+
+The address visitors use, protocol included. Sign-in needs it when a proxy sits in
+front of `next start`, which otherwise takes itself for `localhost` and sends people
+there. Forwarded headers are not used, because anyone can write them on a server that
+is reachable directly. Hosts like Vercel do not need it. The environment variable
+`COPY_INK_SITE_URL` does the same, for an address that differs per environment.
 
 ## `images`
 
@@ -79,10 +93,10 @@ auth: {
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `provider` | `'github'` | `'github'` | Identity provider |
-| `allowlist` | `string[]` | `[]` | GitHub logins or email addresses permitted to edit |
+| `allowlist` | `string[]` | `[]` | GitHub logins or email addresses permitted to edit. Any verified address of the account counts |
 
-The allowlist is checked at callback time and again on every editing request, so
-removing someone takes effect on their next action, not their next sign-in.
+The allowlist is checked at sign-in and again on every page and request, so removing
+someone takes effect at once, not at their next sign-in.
 
 An empty allowlist permits nobody. The local auth provider bypasses the check
 entirely, because there is no identity to check.
@@ -128,18 +142,40 @@ collections: {
 | `path` | `string` | — | Item directory, relative to the locale's content root |
 | `slugFrom` | `string` | — | Field whose value seeds a new item's slug |
 | `route` | `string` | derived | Route rendering one item, e.g. `/blog/[slug]` |
-| `orderBy` | `{ field: string; direction: 'asc' \| 'desc' }` | — | Default sort |
+| `orderBy` | `{ field: string; direction: 'asc' \| 'desc' }` | — | Default sort, until somebody arranges the items by hand |
 | `fields` | `Record<string, FieldSchema>` | — | The schema |
 
 `slugFrom` must name a field in `fields`; `orderBy.field` must too. Both are
 validated at startup and reported by `copy-ink check`.
 
-`route` is what lets the editor **open** one item from the Content panel.
+`route` is what lets the editor and the studio link to the page of one item.
 Normally you never write it: `copy-ink types` finds the route by seeing which
 page file names the collection. Set it when the scan cannot tell — a route
 built from more than one dynamic segment, say — or to override what it found.
 It must start with `/` and carry exactly one dynamic segment, since it
 addresses a single item.
+
+## `pages`
+
+```ts
+pages: {
+  about: {
+    label: 'About us',
+    fields: {
+      'hero.title': { type: 'text', label: 'Title', required: true },
+    },
+  },
+}
+```
+
+Keyed by scope: `''` is the home page, `_global` is site-wide content.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `string` | prettified path | What the editor calls the page |
+| `fields` | `Record<string, FieldSchema>` | `{}` | Keyed by dot path. Fields left out are inferred from their value |
+
+See [Lists and page fields](../guides/lists-and-page-fields.mdx).
 
 ## Field types
 
@@ -148,8 +184,8 @@ Every field shares four optional keys:
 | Key | Type | Description |
 | --- | --- | --- |
 | `label` | `string` | Editor label. Defaults to a prettified key name |
-| `required` | `boolean` | Blocks item creation while empty |
-| `editable` | `boolean` | `false` locks the field in the editor while leaving it readable by code |
+| `required` | `boolean` | The field cannot be saved empty |
+| `editable` | `boolean` | `false` locks the field for editors while leaving it readable by code |
 | `description` | `string` | Helper text under the input |
 
 Plus, per type:
@@ -162,19 +198,31 @@ Plus, per type:
 | `'date'` | — | ISO date |
 | `'number'` | `min`, `max`, `step` | number |
 | `'boolean'` | — | boolean |
-| `'select'` | `options: (string \| { label, value })[]` | string |
+| `'select'` | `options: (string \| { value, label, labels? })[]`, `multiple` | string, or a list of strings with `multiple` |
+| `'list'` | `of`, `itemLabel`, `min`, `max` | list |
 
 ```ts
 fields: {
   title:  { type: 'text', required: true, maxLength: 70 },
   body:   { type: 'richtext', description: 'The post itself.' },
   status: { type: 'select', options: [
-    { label: 'Draft', value: 'draft' },
-    { label: 'Live', value: 'live' },
+    { value: 'draft', label: 'Draft', labels: { de: 'Entwurf' } },
+    { value: 'live', label: 'Live' },
   ] },
+  tags:   { type: 'list', itemLabel: 'Tag', max: 5, of: { type: 'text' } },
   price:  { type: 'text', editable: false },
 }
 ```
+
+`labels` holds an option's label in other languages; `label` is used for the rest. Read
+them on the site with [`getOptions`](./server-api.mdx#getoptionsrequest).
+
+`of` is either a field, for a list of single values, or `{ fields: { … } }` for a list of
+groups. `itemLabel` is what the editor calls one entry. A list cannot hold another list
+directly, but a group can have a `list` among its fields.
+
+These rules are enforced by the server on publish as well as in the editor. A value that
+breaks one is refused with `INVALID_VALUE`.
 
 ## Validation
 
@@ -186,4 +234,6 @@ Common ones:
 - a collection's `slugFrom` or `orderBy.field` is not one of its `fields`
 - `backend.type: 'github'` with no `repo`
 - an `allowedHosts` entry that is not a hostname
-- a root-level `meta` key used as content
+- a `list` without `of`, or one that holds a list directly
+- `labels` of an option for a language that is not in `locales`
+- a `siteUrl` without its protocol

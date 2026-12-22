@@ -23,6 +23,9 @@ The field is missing from the content file for that scope. Confirm which scope
 the route maps to — `/about/team` is `about/team` — and run `copy-ink check`,
 which reports `missing-key` with the file and line of the usage.
 
+The file is also skipped as a whole when it is not valid YAML; `check` reports that
+as `yaml-invalid`.
+
 Set `missingField: 'key'` temporarily to see the field path on the page instead
 of a gap.
 
@@ -49,20 +52,23 @@ export const { GET, POST } = createCopyInkHandler(copyInk)
 
 ## The wrong page's content appears
 
-The middleware is not stamping the pathname, or its matcher excludes the route.
+The proxy file is not stamping the pathname, or its matcher excludes the route.
 
-```ts title="middleware.ts"
-export { copyInkMiddleware as middleware } from 'copy-ink/middleware'
+```ts title="proxy.ts"
+export { copyInkProxy as proxy } from 'copy-ink/middleware'
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 }
 ```
 
-If you already had middleware, compose rather than replace — see the
-[quick start](./getting-started/quick-start.mdx#4-add-the-middleware).
+On Next 15 the file is `middleware.ts`; Next 15 ignores a `proxy.ts`. If you
+already had one, compose rather than replace — see the
+[quick start](./getting-started/quick-start.mdx#4-add-the-proxy-file).
 
-`doctor` reports `middleware-missing` and `middleware-not-wired`.
+`doctor` reports `middleware-missing`, `middleware-not-wired`,
+`middleware-conflict` when both files exist, and `proxy-unsupported` for a
+`proxy.ts` on Next 15.
 
 ## A field inside a collection resolves to the route
 
@@ -84,6 +90,33 @@ Give that `<Copy>` an explicit `scope`, or move it into the tree you pass to
 `<Copy.Item>`. See [the context
 boundary](./guides/components.mdx#the-server-component-context-boundary).
 
+## `SCOPE_NOT_PASSED`
+
+> Nothing says which scope "title" belongs to.
+
+The page uses `<Copy.Page>`, and a component on it renders a `<Copy>` without a
+`scope`. `<Copy.Page>` reaches the elements written inside it, not what other
+components return. Give that field a `scope`, or pass it to the component as an
+element:
+
+```tsx
+<PageHeader title={<Copy field="title" />} />
+```
+
+## A page became dynamic
+
+`next build` marks it with `ƒ`. Something on it, or in its layout, reads the
+request: a `<Copy>` without a `scope`, or, on a site with several languages, one
+that nothing told the language. Use `<Copy.Page>` in the page and call
+`setCopyLocale` in the layout. See [scope and
+rendering](./guides/components.mdx#scope-and-rendering).
+
+## A draft answers 404
+
+That is intended. Visitors cannot open an item with `_draft: true`, even if they
+know the address. Sign in to see it, or pass `includeDrafts` where you want it
+shown regardless.
+
 ## The editor never appears
 
 1. Is `<CopyInkScripts />` rendered in the root layout, inside `<body>`?
@@ -91,6 +124,22 @@ boundary](./guides/components.mdx#the-server-component-context-boundary).
 2. Did sign-in actually complete? `GET /api/copy-ink/session` should return a
    user.
 3. Is the account on `auth.allowlist`? An empty allowlist permits nobody.
+4. Were the tools hidden? **Show editing tools** at the bottom of the page brings
+   them back.
+
+## A change does not show on the page
+
+Lists and values with `format` show after publishing. So does anything your
+code reads through `getCopy` or `useCopy`.
+
+If the change is published and the bar says the site is still updating, the
+deployment is not through yet. If it stays that way, check your host's build log.
+
+## Unpublished changes are gone
+
+They live in one browser. Another device, another browser profile, a private window or
+cleared site data starts empty. So does another address, such as a preview
+deployment.
 
 ## Sign-in loops or fails
 
@@ -102,15 +151,22 @@ flow — check the OAuth app's callback matches the deployed domain exactly.
 is not in `auth.allowlist`. Note that GitHub only returns a public email; use
 the login when in doubt.
 
+**Sign-in ends up on `localhost`.** A proxy in front of `next start` hides the
+public address. Set [`siteUrl`](./reference/configuration.mdx#siteurl) or
+`COPY_INK_SITE_URL`.
+
 **Signed in, then signed out again on the next request.** Sessions live in the
 server process. Several instances, or serverless functions that cold-start,
-lose them. Supply a shared [`SessionStore`](./reference/server-api.mdx#sessions).
+lose them. Set `COPY_INK_SESSION_SECRET`, or supply a shared [`SessionStore`](./reference/server-api.mdx#sessions).
 
 ## Publishing fails
 
 | Message | Code | What to do |
 | --- | --- | --- |
-| "Someone else changed this page — reload." | `STALE_BASE` | The branch moved. Reload and redo the edit; there is no merging in v1 |
+| "Someone else changed this in the meantime." | `STALE_BASE` | Somebody published another value for the same field since this one was loaded. Decide which one should stay |
+| "Title: This cannot be empty." and similar | `INVALID_VALUE` | The value breaks a rule of the field. The message names the field |
+| "… is locked and cannot be edited." | `FIELD_LOCKED` | The field is covered by `_locked` or `editable: false` |
+| "That file is not a supported image." | `UPLOAD_REJECTED` | Uploads must be PNG, JPEG, WebP, AVIF or GIF. SVG is not accepted, because it can contain scripts |
 | A forge error | `BACKEND_ERROR` | Usually branch protection on `backend.branch`, or an App without Contents: write |
 | "Nothing to publish." | `EMPTY` | The changeset is empty — every edit was reverted to its original |
 
@@ -133,8 +189,9 @@ mirror.
 
 ## Types
 
-**No autocomplete on `field`.** Run `copy-ink types`, and add `.copy-ink` to
-your tsconfig `include`. `doctor` warns `tsconfig-include`.
+**No autocomplete on `field`.** Run `copy-ink types`, and add
+`.copy-ink/*.d.ts` to your tsconfig `include`. A plain `.copy-ink` matches no
+files. `doctor` warns `tsconfig-include` in both cases.
 
 **A field I just added is not in the union.** The unions are generated. Re-run
 `copy-ink types`. Note that an unknown string still type-checks — the unions are

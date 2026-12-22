@@ -37,9 +37,10 @@ Markdown is rendered straight to React elements against a strict allowlist:
 | Headings | `#` through `######` |
 | Blockquotes | `>` |
 | Inline code | `` `code` `` |
+| Code blocks | fenced or indented, `<pre><code>` with a `language-…` class |
+| Tables | `<table>`, with `scope` on the header cells |
 
-Anything else — raw HTML, images, tables, code fences with attributes — is
-**dropped, and its text kept**. A client pasting styled content from a word
+Anything else, such as raw HTML and images, is **dropped, and its text kept**. A client pasting styled content from a word
 processor gets their words, not their markup.
 
 ## Why there is nothing to sanitise
@@ -54,6 +55,18 @@ else's script, which the node types do not permit. The test suite covers this
 with XSS bypass attempts.
 
 Link `href`s are still checked — `javascript:` and `data:` URLs do not survive.
+
+## Markdown outside `<Copy.Rich>`
+
+A rich text field read with `getItem` is a Markdown string. `copy-ink/rich` renders
+one with the same allowlist, or reduces it to plain text:
+
+```tsx
+import { markdownToPlainText, renderMarkdown } from 'copy-ink/rich'
+
+renderMarkdown(post.data.body)       // React elements
+markdownToPlainText(post.data.body)  // for a feed, a search index, a description
+```
 
 ## Styling the output
 

@@ -15,6 +15,7 @@ import { Copy } from 'copy-ink'
 <Copy field="companyName" scope="_global" />     {/* site-wide */}
 <Copy.Image field="aboutImg" />
 <Copy.Rich field="body" />
+<Copy.Each field="tags">{(tag) => <li>{tag}</li>}</Copy.Each>
 ```
 
 `Copy` is both the single-field component and the namespace. Alias the import if
@@ -25,7 +26,7 @@ import { Copy as Content } from 'copy-ink'
 ```
 
 All of these are async Server Components. They read from the filesystem, so they
-never make a network call, and they never make a page dynamic on their own.
+never make a network call.
 
 ## `<Copy>` renders text, and only text
 
@@ -38,8 +39,12 @@ change your layout. Put it wherever a string goes:
 <p><Copy field="hero.subtitle" /></p>
 ```
 
-Non-string values are coerced: numbers and booleans stringify, a typed node or a
-namespace renders as empty rather than `[object Object]`.
+Numbers and booleans become text, and several values of a `select` are joined with
+commas. Pointing `<Copy>` at an image, a list of groups or a namespace is a mistake:
+development shows an error, a live page renders nothing and logs it.
+
+To show a date, a price or an option's label, pass
+[`format`](./lists-and-page-fields.mdx#dates-prices-and-labels).
 
 This stays plain-text-only, permanently. Markdown belongs to
 [`<Copy.Rich>`](./rich-text.mdx).
@@ -47,14 +52,14 @@ This stays plain-text-only, permanently. Markdown belongs to
 ## Resolution order
 
 ```
-scope (explicit, absolute)  >  enclosing Copy.Item / Copy.List  >  current route
+scope (explicit, absolute)  >  enclosing Copy.Item, Copy.List or Copy.Page  >  current route
 ```
 
-`scope` is **always absolute** and always escapes an enclosing collection
+`scope` is **always absolute** and always escapes an enclosing
 context. One rule, no exceptions — there is no relative form, no `../`, and no
 way for a nested component to inherit half a scope.
 
-The current route comes from the pathname the middleware stamped onto the
+The current route comes from the pathname `proxy.ts` stamped onto the
 request, so route groups, rewrites and locale prefixes all resolve correctly.
 
 ## Scope and rendering
@@ -67,22 +72,61 @@ out of static prerendering. Naming a `scope` skips the lookup:
 <Copy field="heroTitle" scope="about" />   // explicit — prerenderable
 ```
 
-On a multi-locale site an explicit `scope` is not enough on its own, because the
-locale still comes from the route. Pin both:
+On a site with several languages an explicit `scope` is not enough on its own,
+because the language still comes from the route. Name both:
 
-| Locales | `scope` | `locale` | Rendering |
+| Languages | Scope | Language | Rendering |
 | --- | --- | --- | --- |
-| One | explicit | — | prerendered |
-| Several | explicit | explicit | prerendered |
-| Several | explicit | — | dynamic |
-| Any | from route | — | dynamic |
+| One | named | — | prerendered |
+| Several | named | named | prerendered |
+| Several | named | from the route | dynamic |
+| Any | from the route | — | dynamic |
+
+### Once per page: `<Copy.Page>`
+
+Repeating both on every field gets tedious. `<Copy.Page>` names them for everything
+written inside it, and adds no markup:
+
+```tsx title="app/[lang]/about/page.tsx"
+import { Copy } from 'copy-ink'
+
+export default async function AboutPage({ params }) {
+  const { lang } = await params
+
+  return (
+    <Copy.Page scope="about" locale={lang}>
+      <h1><Copy field="title" /></h1>
+      <Copy.Image field="photo" />
+      <Copy.List collection="team">
+        {() => <p><Copy field="name" /></p>}
+      </Copy.List>
+      <Footer />
+    </Copy.Page>
+  )
+}
+```
+
+The two values travel differently, and it helps to know how:
+
+- **The language reaches everything on the page**, also what `<Footer />` renders in
+  its own file, and `getCopy()` and `getList()` in there. A page has one language, so
+  naming two is an error. Give a single component a `locale` to show it in another.
+- **The scope reaches the elements written inside**, not what other components
+  render. A page may contain several scopes, so copy-ink does not guess which one a
+  component is in. A `<Copy>` in `<Footer />` needs its own `scope`, usually
+  `_global`. Without one it throws `SCOPE_NOT_PASSED` rather than showing the wrong
+  text.
+
+To set only the language, or to set it before reading content in code, use
+[`setCopyLocale`](../reference/server-api.mdx#setcopylocalelocale). A layout always
+needs its own call: Next renders it next to the page, not around it.
 
 This is a property of the whole tree, **the root layout included**. A single
 route-resolving `<Copy>` in your layout makes every page in the site dynamic,
 which is easy to miss because the layout is the one file you stop looking at.
 
 `<Copy.Item>` and `<Copy.List>` scope their children to the collection rather
-than the route, so on a single-locale site a collection page prerenders with no
+than the route, so on a site with one language a collection page prerenders with no
 extra props at all — pair it with `generateStaticParams` and the whole
 `/blog/[slug]` tree is built ahead of time.
 
@@ -91,8 +135,8 @@ dynamically, ignore it.
 
 ## The Server Component context boundary
 
-Server Components have no React context. `<Copy.Item>` and `<Copy.List>`
-therefore hand their context to descendants by walking the element tree they
+Server Components have no React context. `<Copy.Item>`, `<Copy.List>` and
+`<Copy.Page>` therefore hand their context to descendants by walking the element tree they
 receive.
 
 That reaches through host elements and through children you pass to your own
@@ -104,6 +148,7 @@ components:
     <Card>
       <Copy field="title" />   {/* ✅ resolves against the item */}
     </Card>
+    <Banner title={<Copy field="title" />} />   {/* ✅ props work too */}
   </article>
 </Copy.Item>
 ```
@@ -113,7 +158,7 @@ own body:
 
 ```tsx
 function Title() {
-  return <Copy field="title" />   {/* ❌ resolves against the route */}
+  return <Copy field="title" />   // ❌ resolves against the route
 }
 
 <Copy.Item collection="posts" item={slug}>
@@ -121,9 +166,9 @@ function Title() {
 </Copy.Item>
 ```
 
-Give that one an explicit `scope`, or pass the field down as a prop.
-`copy-ink check` will not silently mislead you here — the static analysis knows
-the difference between the two shapes.
+Pass it the field as an element, as with `<Banner>` above, or give it what it needs
+to open the context itself: `<Copy.Item collection="posts" item={slug}>` inside
+`Title`. An explicit `scope` works as well.
 
 ## Choosing a locale
 
