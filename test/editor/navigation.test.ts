@@ -1,39 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { itemHref, scopeHref } from '../../src/editor/links.js'
-import { buildScopeTree } from '../../src/editor/tree.js'
+import { itemHref, scopeHref } from '../../src/core/links.js'
+import { hrefIn, placeOf, studioHref } from '../../src/editor/place.js'
+import type { EditorBootConfig } from '../../src/editor/types.js'
 
-describe('buildScopeTree', () => {
-  it('nests scopes and labels each by its last segment', () => {
-    expect(buildScopeTree(['', 'about', 'about/team', 'blog'])).toEqual([
-      { scope: '', label: '/', depth: 0, navigable: true },
-      { scope: 'about', label: 'about', depth: 1, navigable: true },
-      { scope: 'about/team', label: 'team', depth: 2, navigable: true },
-      { scope: 'blog', label: 'blog', depth: 1, navigable: true },
-    ])
+const boot = {
+  locales: ['en', 'de'],
+  defaultLocale: 'en',
+  adminPath: '/admin',
+  collections: [{ name: 'posts', label: 'Posts', slugFrom: 'title', route: '/blog/[slug]', fields: {} }],
+} as unknown as EditorBootConfig
+
+describe('placeOf', () => {
+  it('reads the language, the page and the item from the address', () => {
+    expect(placeOf('/', boot)).toEqual({ scope: '', locale: 'en', item: null })
+    expect(placeOf('/de/about/team', boot)).toEqual({ scope: 'about/team', locale: 'de', item: null })
+    expect(placeOf('/de/blog/hello', boot)).toMatchObject({ locale: 'de', item: { collection: 'posts', slug: 'hello' } })
+    expect(placeOf('/blog', boot).item).toBeNull()
   })
 
-  it('fills in an ancestor with no content file of its own', () => {
-    const tree = buildScopeTree(['blog/archive/2026'])
-
-    expect(tree.map((node) => [node.scope, node.navigable])).toEqual([
-      ['blog', false],
-      ['blog/archive', false],
-      ['blog/archive/2026', true],
-    ])
+  it('finds the same place in another language', () => {
+    expect(hrefIn(placeOf('/de/blog/hello', boot), 'en', boot)).toBe('/blog/hello')
+    expect(hrefIn(placeOf('/about', boot), 'de', boot)).toBe('/de/about')
   })
+})
 
-  it('keeps a child under its parent rather than beside a similar name', () => {
-    // Locale-aware sorting puts `blogging` between these two; codepoint order
-    // does not, which is the whole point.
-    expect(buildScopeTree(['blogging', 'blog', 'blog/archive']).map((node) => node.scope)).toEqual([
-      'blog',
-      'blog/archive',
-      'blogging',
-    ])
-  })
-
-  it('handles an empty site', () => {
-    expect(buildScopeTree([])).toEqual([])
+describe('studioHref', () => {
+  it('addresses pages, items and fields', () => {
+    expect(studioHref(boot, { scope: '', field: 'hero.title', locale: 'en' })).toBe('/admin#/page?field=hero.title')
+    expect(studioHref(boot, { item: { collection: 'posts', slug: 'a b' }, locale: 'de' })).toBe(
+      '/admin#/collection/posts/item/a%20b?language=de',
+    )
   })
 })
 

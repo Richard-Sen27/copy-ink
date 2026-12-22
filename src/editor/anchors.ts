@@ -10,6 +10,8 @@ export interface Anchor {
   readonly slug: string | null
   readonly empty: boolean
   readonly locked: boolean
+  /** The language whose text stands in for a missing translation. */
+  readonly fallback: string | null
 }
 
 export const ANCHOR_SELECTOR = '[data-copy-field]'
@@ -36,6 +38,7 @@ export function readAnchor(element: Element): Anchor | null {
     slug: element.dataset.copySlug ?? null,
     empty: element.dataset.copyEmpty === 'true',
     locked: element.dataset.copyLocked === 'true',
+    fallback: element.dataset.copyFallback ?? null,
   }
 }
 

@@ -1,445 +1,250 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { isImageNode } from '../core/images.js'
-import { getAtPath, parseFieldPath } from '../core/path-expr.js'
-import { renderMarkdown } from '../rich/markdown.js'
-import { anchorId, readAnchor, type Anchor } from './anchors.js'
-import { ApiError, EditorApi } from './api.js'
-import type { Changeset } from './changeset.js'
-import { ChangesPanel } from './ChangesPanel.js'
-import { ContentPanel } from './ContentPanel.js'
-import {
-  applyImageOverride,
-  applyTextOverride,
-  clearDirty,
-  disableEditingChrome,
-  enableEditingChrome,
-  markDirty,
-  setActive,
-  setFollowMode,
-} from './dom.js'
-import { FieldPopover, type ImageEdit } from './FieldPopover.js'
-import type { ItemFormValues } from './ItemForm.js'
-import { isFollowModifier, isPassThroughClick, readMode, storeMode, type EditorMode } from './mode.js'
-import { Toolbar, type PanelId } from './Toolbar.js'
-import { useChanges } from './useChangeset.js'
-import type { EditorBootConfig } from './types.js'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Button, Popover, useToast } from '../ui/index.js'
+import { anchorId } from './anchors.js'
+import { readMode, storeMode, type EditorMode } from './mode.js'
+import { ContentPanel, type ItemTarget } from './page/ContentPanel.js'
+import { FieldEditor } from './page/FieldEditor.js'
+import { PageLayer, rectOf, type LayerState, type OpenRequest } from './page/layer.js'
+import { ListFrames } from './page/ListFrames.js'
+import { Toolbar } from './page/Toolbar.js'
+import { words } from './page/words.js'
+import { placeOf, studioHref } from './place.js'
+import { ReviewDialog, useEditorSession } from './session/index.js'
+import type { Change } from './types.js'
 
-const PUBLISHED_MESSAGE = 'Published — live in about 2 minutes.'
-const STALE_MESSAGE = 'Someone else changed this page — reload before publishing again.'
+/** The host framework's navigation, so that following a link is not a reload. */
+export interface EditorRouter {
+  readonly push: (href: string) => void
+  /** Renders the current page again with fresh content. */
+  readonly refresh: () => void
+}
 
 export interface EditorRootProps {
-  boot: EditorBootConfig
-  changeset: Changeset
-  api?: EditorApi
+  /** Our element in the page. */
+  host: HTMLElement
+  pathname: string
+  router: EditorRouter
 }
 
-interface OpenField {
-  anchor: Anchor
-  value: string
-  alt: string
+const SEEN_KEY = 'copy-ink:hint-seen'
+const EMPTY: LayerState = { fields: new Map(), behind: 0, hovered: null }
+const noSubscription = (): (() => void) => () => {}
+/** How long a page may take to show a field that a link promised. */
+const ARRIVAL_MS = 6000
+
+/** The first visit needs one sentence, and only the first. */
+function firstVisit(): boolean {
+  try {
+    if (localStorage.getItem(SEEN_KEY)) return false
+    localStorage.setItem(SEEN_KEY, '1')
+    return true
+  } catch {
+    return false
+  }
 }
 
-export function EditorRoot({ boot, changeset, api: injected }: EditorRootProps): React.ReactNode {
-  const api = useMemo(() => injected ?? new EditorApi(boot.apiPath), [injected, boot.apiPath])
-  const changes = useChanges(changeset)
+export function EditorRoot({ host, pathname, router }: EditorRootProps): React.ReactNode {
+  const session = useEditorSession()
+  const { boot, loadIndex, onPublished } = session
+  const toast = useToast()
+  const place = placeOf(pathname, boot)
 
-  const [panel, setPanel] = useState<PanelId>(null)
   const [mode, setMode] = useState<EditorMode>(readMode)
-  const [open, setOpen] = useState<OpenField | null>(null)
-  const [richOverrides, setRichOverrides] = useState<
-    Map<string, { element: HTMLElement; source: string }>
-  >(new Map())
-  const [publishing, setPublishing] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState<OpenRequest | null>(null)
+  const [choosing, setChoosing] = useState<OpenRequest | null>(null)
+  const [panel, setPanel] = useState<{ initial: ItemTarget | null } | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  /** A field to open as soon as the page shows it. */
+  const [awaited, setAwaited] = useState<Change | null>(null)
 
-  const baseSha = useRef(boot.baseSha)
-  const contentCache = useRef(new Map<string, Record<string, unknown>>())
+  // --- the page -------------------------------------------------------------------
+
+  const [layer, setLayer] = useState<PageLayer | null>(null)
+  const page = useSyncExternalStore(layer?.subscribe ?? noSubscription, layer?.getState ?? (() => EMPTY))
+
+  const hint = useRef<number | null>(null)
+  const request = useCallback((next: OpenRequest) => {
+    // Whoever gets here has understood it.
+    if (hint.current !== null) latest.current.toast.dismiss(hint.current)
+    hint.current = null
+    if (next.control) setChoosing(next)
+    else setOpen(next)
+  }, [])
+
+  const latest = useRef({ request, toast })
+  latest.current = { request, toast }
+  const { current: stable } = useRef(session)
 
   useEffect(() => {
-    if (mode === 'edit') enableEditingChrome()
-    else disableEditingChrome()
+    const created = new PageLayer({
+      host,
+      session: stable,
+      onOpen: (next) => latest.current.request(next),
+      onLocked: () => latest.current.toast.show({ message: words.locked }),
+    })
+    setLayer(created)
+    return () => created.dispose()
+  }, [host, stable])
 
-    return () => disableEditingChrome()
-  }, [mode])
+  useLayoutEffect(() => layer?.setMode(mode), [layer, mode])
+  useLayoutEffect(() => layer?.setActive((open ?? choosing)?.field.id ?? null), [layer, open, choosing])
 
-  const changeMode = useCallback((next: EditorMode): void => {
+  // Labels, types and newer values all come from here. An untranslated image
+  // also needs to know the original's files.
+  useEffect(() => {
+    void loadIndex(place.locale)
+    if (place.locale !== boot.defaultLocale) void loadIndex(boot.defaultLocale)
+  }, [loadIndex, place.locale, boot.defaultLocale])
+
+  useEffect(() => onPublished(() => router.refresh()), [onPublished, router])
+
+  // Whatever was open belongs to the page that is gone.
+  useEffect(() => {
+    setOpen(null)
+    setChoosing(null)
+  }, [pathname])
+
+  const found = page.fields.size > 0
+  useEffect(() => {
+    if (!found || mode !== 'edit' || !firstVisit()) return
+    const touch = globalThis.matchMedia?.('(pointer: coarse)').matches
+    hint.current = latest.current.toast.show({ message: touch ? words.firstUseTouch : words.firstUse, duration: 9000 })
+  }, [found, mode])
+
+  // --- getting to a change ----------------------------------------------------------
+
+  const awaitedId = awaited && (awaited.kind === 'field' || awaited.kind === 'image') ? anchorId(awaited) : null
+  const arrived = awaitedId ? page.fields.get(awaitedId) : undefined
+
+  useEffect(() => {
+    if (!awaited) return
+    if (arrived) {
+      setAwaited(null)
+      arrived.elements[0]?.scrollIntoView({ block: 'center' })
+      setOpen({ field: arrived, control: null })
+      return
+    }
+
+    const timer = setTimeout(() => {
+      setAwaited(null)
+      openElsewhere(awaited)
+    }, ARRIVAL_MS)
+    return () => clearTimeout(timer)
+  }, [awaited, arrived])
+
+  /** For a change no page shows: the item's form, or the studio. */
+  const openElsewhere = (change: Change): void => {
+    if (change.kind !== 'field' && change.kind !== 'image') {
+      if ('slug' in change) setPanel({ initial: { collection: change.collection, slug: change.slug } })
+      return
+    }
+    const item = session.addressOf(change.scope)
+    if (item) setPanel({ initial: item })
+    else location.assign(studioHref(boot, { scope: change.scope, field: change.field, locale: change.locale }))
+  }
+
+  const openChange = (change: Change): void => {
+    setReviewing(false)
+    if (change.kind !== 'field' && change.kind !== 'image') return openElsewhere(change)
+
+    changeMode('edit')
+    if (page.fields.has(anchorId(change))) return setAwaited(change)
+
+    const { href } = session.describe(change)
+    if (!href || href === pathname) return openElsewhere(change)
+    setAwaited(change)
+    router.push(href)
+  }
+
+  const labelOf = (change: Change): string | null => {
+    if (change.kind === 'item-create' || change.kind === 'item-rename' || change.kind === 'item-draft') return words.panel.editDetails
+    if (change.kind !== 'field' && change.kind !== 'image') return null
+    if (page.fields.has(anchorId(change))) return words.onPage
+    const { href } = session.describe(change)
+    return href && href !== pathname ? words.onPage : words.panel.editDetails
+  }
+
+  const changeMode = (next: EditorMode): void => {
     setMode(next)
     storeMode(next)
     setOpen(null)
-    setActive(null)
-  }, [])
-
-  // Holding the modifier says the next click is for the page. Showing that
-  // before the click lands is the difference between a shortcut a client can
-  // find and one only its author knows about.
-  useEffect(() => {
-    if (mode !== 'edit') return
-
-    const sync = (event: KeyboardEvent): void => setFollowMode(isFollowModifier(event))
-    const clear = (): void => setFollowMode(false)
-
-    window.addEventListener('keydown', sync)
-    window.addEventListener('keyup', sync)
-    window.addEventListener('blur', clear)
-
-    return () => {
-      window.removeEventListener('keydown', sync)
-      window.removeEventListener('keyup', sync)
-      window.removeEventListener('blur', clear)
-      clear()
-    }
-  }, [mode])
-
-  // A full reload loses optimistic state, so warn before one happens.
-  useEffect(() => {
-    if (changes.length === 0) return
-
-    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [changes.length])
-
-  const loadScopeData = useCallback(
-    async (scope: string, locale: string): Promise<Record<string, unknown>> => {
-      const key = `${locale}:${scope}`
-      const cached = contentCache.current.get(key)
-      if (cached) return cached
-
-      const response = await api.content(scope, locale)
-      contentCache.current.set(key, response.data)
-      return response.data
-    },
-    [api],
-  )
-
-  const openAnchor = useCallback(
-    async (anchor: Anchor): Promise<void> => {
-      setError(null)
-      setActive(anchor)
-
-      const pendingField = changeset.getField(anchor.scope, anchor.locale, anchor.field)
-      const pendingImage = changeset.getImage(anchor.scope, anchor.locale, anchor.field)
-
-      let raw: unknown
-      try {
-        raw = getAtPath(
-          await loadScopeData(anchor.scope, anchor.locale),
-          parseFieldPath(anchor.field),
-        )
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not load this field.')
-        return
-      }
-
-      if (anchor.kind === 'image') {
-        const node = isImageNode(raw) ? raw : null
-        setOpen({
-          anchor,
-          value: '',
-          alt: pendingImage?.alt ?? node?.alt ?? '',
-        })
-        return
-      }
-
-      const original = typeof raw === 'string' ? raw : raw === undefined ? '' : String(raw)
-      const pending = pendingField ? String(pendingField.after ?? '') : null
-      setOpen({ anchor, value: pending ?? original, alt: '' })
-    },
-    [changeset, loadScopeData],
-  )
-
-  // Anchors are plain server-rendered elements, so a delegated listener covers
-  // everything on the page — including anything a client navigation adds.
-  // View mode registers nothing at all, so the page behaves as a visitor's.
-  useEffect(() => {
-    if (mode !== 'edit') return
-
-    const onClick = (event: MouseEvent): void => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-
-      // Editor chrome is not part of the page: a click inside the popover,
-      // toolbar or a panel must not be read as a click away from the field.
-      // This listener runs in the capture phase, so stopPropagation on the
-      // popover itself would be too late.
-      if (target.closest('.ci-root')) return
-
-      // A ⌘/Ctrl-click belongs to the page, not the editor — it is how a client
-      // follows a link whose own text is an editable field.
-      if (isPassThroughClick(event)) return
-
-      const element = target.closest('[data-copy-field]')
-      if (!element) {
-        setOpen(null)
-        setActive(null)
-        return
-      }
-
-      const anchor = readAnchor(element)
-      if (!anchor) return
-
-      event.preventDefault()
-      event.stopPropagation()
-      void openAnchor(anchor)
-    }
-
-    document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [openAnchor, mode])
-
-  const originalFor = useCallback(
-    (anchor: Anchor): string | null => {
-      const data = contentCache.current.get(`${anchor.locale}:${anchor.scope}`)
-      if (!data) return null
-      const value = getAtPath(data, parseFieldPath(anchor.field))
-      return typeof value === 'string' ? value : value === undefined ? null : String(value)
-    },
-    [],
-  )
-
-  const saveText = (anchor: Anchor, value: string): void => {
-    changeset.setField({
-      scope: anchor.scope,
-      locale: anchor.locale,
-      field: anchor.field,
-      before: originalFor(anchor),
-      after: value,
-    })
-
-    if (anchor.kind === 'rich') {
-      anchor.element.replaceChildren()
-      setRichOverrides((previous) =>
-        new Map(previous).set(anchorId(anchor), { element: anchor.element, source: value }),
-      )
-      markDirty(anchor)
-    } else {
-      applyTextOverride(anchor, value)
-    }
-
-    setOpen(null)
-    setActive(null)
+    setChoosing(null)
   }
 
-  const saveImage = (anchor: Anchor, edit: ImageEdit): void => {
-    const before = (() => {
-      const data = contentCache.current.get(`${anchor.locale}:${anchor.scope}`)
-      const node = data ? getAtPath(data, parseFieldPath(anchor.field)) : undefined
-      return isImageNode(node) ? node.src : null
-    })()
-
-    if (edit.remoteUrl) {
-      changeset.setImage({
-        scope: anchor.scope,
-        locale: anchor.locale,
-        field: anchor.field,
-        before,
-        path: '',
-        filename: edit.remoteUrl,
-        width: 0,
-        height: 0,
-        alt: edit.alt,
-        data: '',
-      })
-      applyImageOverride(anchor, edit.remoteUrl, edit.alt)
-    } else if (edit.upload) {
-      changeset.setImage({
-        scope: anchor.scope,
-        locale: anchor.locale,
-        field: anchor.field,
-        before,
-        path: `${anchor.mirror}/${edit.upload.filename}`,
-        filename: edit.upload.filename,
-        width: edit.upload.width,
-        height: edit.upload.height,
-        alt: edit.alt,
-        data: edit.upload.base64,
-      })
-      applyImageOverride(anchor, edit.upload.dataUrl, edit.alt)
-    } else if (before !== null) {
-      // Alt text only.
-      changeset.setImage({
-        scope: anchor.scope,
-        locale: anchor.locale,
-        field: anchor.field,
-        before,
-        path: '',
-        filename: before,
-        width: 0,
-        height: 0,
-        alt: edit.alt,
-        data: '',
-      })
-      markDirty(anchor)
-    }
-
-    setOpen(null)
-    setActive(null)
+  const navigate = (href: string): void => {
+    setPanel(null)
+    router.push(href)
   }
 
-  const publish = async (): Promise<void> => {
-    setPublishing(true)
-    setError(null)
-    setStatus(null)
-
-    try {
-      const result = await api.publish(changeset.toRequest(baseSha.current))
-
-      if (!result.ok) {
-        setError(result.code === 'STALE_BASE' ? STALE_MESSAGE : (result.error ?? 'Publish failed.'))
-        return
-      }
-
-      // The next edit starts from what was just published, not from what this
-      // page was rendered with.
-      baseSha.current = result.commitSha ?? baseSha.current
-      contentCache.current.clear()
-
-      changeset.clear()
-      clearDirty()
-      setPanel(null)
-      setStatus(PUBLISHED_MESSAGE)
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === 'STALE_BASE') setError(STALE_MESSAGE)
-      else setError(cause instanceof Error ? cause.message : 'Publish failed.')
-    } finally {
-      setPublishing(false)
-    }
-  }
-
-  const pendingSlugs = changes
-    .filter((change) => change.kind === 'item-create')
-    .map((change) => change.slug)
-
-  const schemaFor = (anchor: Anchor) => {
-    if (!anchor.collection) return null
-    const collection = boot.collections.find((entry) => entry.name === anchor.collection)
-    return collection?.fields[parseFieldPath(anchor.field)[0]!] ?? null
-  }
+  // Only the id is kept: React may have made new elements for the same field.
+  const current = open && (page.fields.get(open.field.id) ?? open.field)
+  const lists = mode === 'edit' ? [...page.fields.values()].filter((field) => field.boxless && !field.anchor.locked) : []
 
   return (
-    <div className="ci-root">
-      {open ? (
-        <FieldPopover
-          key={anchorId(open.anchor)}
-          anchor={open.anchor}
-          schema={schemaFor(open.anchor)}
-          label={open.anchor.field}
-          initialValue={open.value}
-          initialAlt={open.alt}
-          allowedHosts={boot.allowedHosts}
-          maxUploadBytes={boot.maxUploadBytes}
-          onSaveText={(value) => saveText(open.anchor, value)}
-          onSaveImage={(edit) => saveImage(open.anchor, edit)}
-          onClose={() => {
-            setOpen(null)
-            setActive(null)
-          }}
-        />
-      ) : null}
-
-      {panel === 'changes' ? (
-        <ChangesPanel
-          changes={changes}
-          currentScope={boot.scope}
-          publishing={publishing}
-          onDiscard={() => {
-            changeset.clear()
-            clearDirty()
-            setPanel(null)
-            window.location.reload()
-          }}
-          onPublish={() => void publish()}
-          onClose={() => setPanel(null)}
-        />
-      ) : null}
-
-      {panel === 'content' ? (
-        <ContentPanel
-          api={api}
-          collections={boot.collections}
-          locale={boot.locale}
-          defaultLocale={boot.defaultLocale}
-          scope={boot.scope}
-          pendingSlugs={pendingSlugs}
-          onCreate={(collection, values: ItemFormValues) =>
-            changeset.createItem({
-              collection,
-              locale: boot.locale,
-              slug: values.slug,
-              values: values.values,
-            })
-          }
-          onDelete={(collection, slug) => changeset.deleteItem(collection, boot.locale, slug)}
-          onToggleDraft={(collection, slug, draft) =>
-            changeset.setItemDraft(collection, boot.locale, slug, draft)
-          }
-          draftOverride={(collection, slug) =>
-            changeset.getItemDraft(collection, boot.locale, slug)
-          }
-          onReorder={(collection, order) =>
-            changeset.reorderItems(collection, boot.locale, order)
-          }
-          onNavigate={(href) => {
-            window.location.href = href
-          }}
-          onClose={() => setPanel(null)}
-        />
-      ) : null}
-
-      {status || error ? (
-        <div className="ci-panel" role="status" style={{ bottom: 'auto', top: 16 }}>
-          <p className={error ? 'ci-error' : undefined}>{error ?? status}</p>
-          <div className="ci-actions">
-            <button
-              type="button"
-              className="ci-btn"
-              onClick={() => {
-                setStatus(null)
-                setError(null)
-              }}
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <Toolbar
-        user={boot.user}
-        changeCount={changes.length}
-        activePanel={panel}
-        mode={mode}
-        scope={boot.scope}
-        locales={boot.locales}
-        locale={boot.locale}
-        publishing={publishing}
-        onTogglePanel={(next) => setPanel((current) => (current === next ? null : next))}
-        onModeChange={changeMode}
-        onLocaleChange={(locale) => {
-          const path = boot.scope === '' ? '' : `/${boot.scope}`
-          window.location.href =
-            locale === boot.defaultLocale ? path || '/' : `/${locale}${path}`
-        }}
-        onPublish={() => void publish()}
-        onSignOut={() => {
-          void api.signOut().then(() => window.location.reload())
-        }}
+    <>
+      <ListFrames
+        fields={lists}
+        hovered={page.hovered}
+        active={current?.id ?? null}
+        isChanged={({ anchor }) => session.isChanged(anchor.scope, anchor.locale, anchor.field)}
+        onOpen={request}
       />
 
-      {[...richOverrides].map(([id, override]) => (
-        <RichOverride key={id} element={override.element} source={override.source} />
-      ))}
-    </div>
-  )
-}
+      <Toolbar
+        place={place}
+        mode={mode}
+        behind={page.behind}
+        onMode={changeMode}
+        onContent={() => setPanel({ initial: null })}
+        onReview={() => setReviewing(true)}
+        onNavigate={navigate}
+      />
 
-/** Renders edited Markdown into its original element, through the same allowlist. */
-function RichOverride({ element, source }: { element: HTMLElement; source: string }): React.ReactNode {
-  return createPortal(renderMarkdown(source), element)
+      {current ? <FieldEditor key={current.id} field={current} onClose={() => setOpen(null)} /> : null}
+
+      {choosing ? (
+        <Popover
+          size="sm"
+          label={words.choice}
+          anchor={() => rectOf(choosing.field)}
+          onEscape={() => setChoosing(null)}
+          onOutside={() => setChoosing(null)}
+        >
+          <div className="ci-choice">
+            <Button
+              variant="ghost"
+              icon="edit"
+              onClick={() => {
+                setChoosing(null)
+                setOpen({ field: choosing.field, control: null })
+              }}
+            >
+              {choosing.field.anchor.kind === 'text' ? words.editText : words.editThis(choosing.field.label)}
+            </Button>
+            <Button
+              variant="ghost"
+              icon={choosing.control instanceof HTMLAnchorElement ? 'link' : 'chevron-right'}
+              onClick={() => {
+                setChoosing(null)
+                if (choosing.control) layer?.follow(choosing.control)
+              }}
+            >
+              {choosing.control instanceof HTMLAnchorElement ? words.followLink : words.useButton}
+            </Button>
+          </div>
+        </Popover>
+      ) : null}
+
+      {panel ? (
+        <ContentPanel place={place} initial={panel.initial} onClose={() => setPanel(null)} onNavigate={navigate} />
+      ) : null}
+
+      <ReviewDialog
+        open={reviewing}
+        onClose={() => setReviewing(false)}
+        onOpenChange={openChange}
+        openLabel={labelOf}
+      />
+    </>
+  )
 }

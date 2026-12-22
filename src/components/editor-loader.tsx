@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useRef } from 'react'
+import type { MountedEditor } from '../editor/index.js'
 import type { EditorBootConfig } from '../editor/types.js'
 
 /**
@@ -9,20 +11,32 @@ import type { EditorBootConfig } from '../editor/types.js'
  * itself arrives through a dynamic import, keeping it in its own chunk.
  */
 export default function CopyInkEditorLoader({ boot }: { boot: EditorBootConfig }): null {
+  const router = useRouter()
+  const pathname = usePathname()
+  const editor = useRef<MountedEditor | null>(null)
+  const latest = useRef({ boot, pathname })
+  latest.current = { boot, pathname }
+
+  // Refreshing the page sends the same config as a new object. Starting over
+  // for that would close whatever the client has open.
+  const identity = JSON.stringify([boot.apiPath, boot.user.login])
+
   useEffect(() => {
-    let unmount: (() => void) | undefined
     let cancelled = false
 
-    void import('../editor/index.js').then((editor) => {
+    void import('../editor/index.js').then(({ mountEditor }) => {
       if (cancelled) return
-      unmount = editor.mountEditor(boot)
+      editor.current = mountEditor(latest.current.boot, { router, pathname: latest.current.pathname })
     })
 
     return () => {
       cancelled = true
-      unmount?.()
+      editor.current?.()
+      editor.current = null
     }
-  }, [boot])
+  }, [identity, router])
+
+  useEffect(() => editor.current?.setPathname(pathname), [pathname])
 
   return null
 }
