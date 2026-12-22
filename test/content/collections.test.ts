@@ -123,3 +123,38 @@ describe('applyListOptions', () => {
     ).toEqual(['b'])
   })
 })
+
+describe('sortItems with a hand-made order', () => {
+  const slugs = (items: CollectionItem[], c: ResolvedCollection | null = collection, o = {}) =>
+    sortItems(items, c, o).map((i) => i.slug)
+  const placed = [
+    item('a', { date: '2026-01-01', _order: 0 }),
+    item('b', { date: '2026-02-01', _order: 1 }),
+  ]
+
+  it('lets it win over the schema, but not over an explicit orderBy', () => {
+    expect(slugs(placed)).toEqual(['a', 'b'])
+    expect(slugs(placed, collection, { orderBy: 'date', direction: 'desc' })).toEqual(['b', 'a'])
+  })
+
+  it('puts unplaced items first in schema order, so a new post shows up on top', () => {
+    const items = [...placed, item('old', { date: '2025-01-01' }), item('new', { date: '2026-09-01' })]
+    expect(slugs(items)).toEqual(['new', 'old', 'a', 'b'])
+  })
+
+  it('puts them last when no schema says which is newer', () => {
+    expect(slugs([item('z'), ...placed, item('c')], null)).toEqual(['a', 'b', 'c', 'z'])
+  })
+})
+
+describe('sortItems with gaps', () => {
+  const items = [item('none'), item('blank', { date: '' }), item('x', { date: '2026-01-01' }), item('y', { date: '2026-02-01' })]
+
+  it('keeps items without a value last in both directions', () => {
+    const order = (direction: 'asc' | 'desc') =>
+      sortItems(items, null, { orderBy: 'date', direction }).map((i) => i.slug)
+
+    expect(order('asc')).toEqual(['x', 'y', 'blank', 'none'])
+    expect(order('desc')).toEqual(['y', 'x', 'blank', 'none'])
+  })
+})

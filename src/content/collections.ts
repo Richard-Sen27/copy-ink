@@ -2,13 +2,13 @@ import type { ResolvedCollection } from '../config/resolve.js'
 import type { ContentData } from '../core/path-expr.js'
 import { getAtPath, parseFieldPath } from '../core/path-expr.js'
 
-export interface CollectionItem {
+export interface CollectionItem<Data = ContentData> {
   readonly collection: string
   readonly slug: string
   readonly locale: string
   /** Repo-relative path of the item's YAML file. */
   readonly path: string
-  readonly data: ContentData
+  readonly data: Data
   readonly draft: boolean
   /** Manual position written by the editor's reorder control. */
   readonly order: number | null
@@ -16,11 +16,11 @@ export interface CollectionItem {
 
 export type SortDirection = 'asc' | 'desc'
 
-export interface ListOptions {
+export interface ListOptions<Data = ContentData> {
   readonly limit?: number
   readonly orderBy?: string
   readonly direction?: SortDirection
-  readonly filter?: (item: CollectionItem) => boolean
+  readonly filter?: (item: CollectionItem<Data>) => boolean
   /** Drafts are hidden by default and shown in the editor. */
   readonly includeDrafts?: boolean
 }
@@ -49,48 +49,69 @@ function valueFor(item: CollectionItem, field: string): unknown {
   return getAtPath(item.data, parseFieldPath(field))
 }
 
-/** True when at least one item carries an explicit `_order`. */
-function hasManualOrder(items: readonly CollectionItem[]): boolean {
-  return items.some((item) => item.order !== null)
+/** Nothing to sort by — a date the client left blank included. */
+function isUnsortable(value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+}
+
+const bySlug = (a: CollectionItem, b: CollectionItem): number => a.slug.localeCompare(b.slug)
+
+/** Direction flips the values, never the gaps: an item without one stays last. */
+function byValue(
+  read: (item: CollectionItem) => unknown,
+  direction: SortDirection,
+): (a: CollectionItem, b: CollectionItem) => number {
+  const sign = direction === 'desc' ? -1 : 1
+
+  return (a, b) => {
+    const left = read(a)
+    const right = read(b)
+    const gaps = Number(isUnsortable(left)) - Number(isUnsortable(right))
+
+    if (gaps !== 0) return gaps
+    if (isUnsortable(left)) return bySlug(a, b)
+    return sign * compareValues(left, right) || bySlug(a, b)
+  }
 }
 
 /**
  * Resolution order for a list's sort: an explicit `orderBy` prop, then the
- * collection schema, then manual `_order`, then slug.
+ * order the client arranged by hand (`_order`), then the collection schema,
+ * then slug.
+ *
+ * An item created after the client arranged the list has no position yet. With
+ * a schema order those lead, sorted by it, because a new post belongs on top;
+ * without one there is nothing to say they are newer, so they follow.
  */
-export function sortItems(
-  items: readonly CollectionItem[],
+export function sortItems<Item extends CollectionItem>(
+  items: readonly Item[],
   collection: ResolvedCollection | null,
   options: Pick<ListOptions, 'orderBy' | 'direction'> = {},
-): CollectionItem[] {
-  const field = options.orderBy ?? collection?.orderBy?.field ?? null
-  const direction: SortDirection =
-    options.direction ?? (options.orderBy ? 'asc' : collection?.orderBy?.direction) ?? 'asc'
-
-  const sorted = [...items]
-
-  if (field) {
-    sorted.sort((a, b) => {
-      const primary = compareValues(valueFor(a, field), valueFor(b, field))
-      return primary !== 0 ? primary : a.slug.localeCompare(b.slug)
-    })
-  } else if (hasManualOrder(sorted)) {
-    sorted.sort((a, b) => {
-      const primary = compareValues(a.order, b.order)
-      return primary !== 0 ? primary : a.slug.localeCompare(b.slug)
-    })
-  } else {
-    sorted.sort((a, b) => a.slug.localeCompare(b.slug))
+): Item[] {
+  if (options.orderBy) {
+    const field = options.orderBy
+    return [...items].sort(byValue((item) => valueFor(item, field), options.direction ?? 'asc'))
   }
 
-  return direction === 'desc' ? sorted.reverse() : sorted
+  const schema = collection?.orderBy ?? null
+  const bySchema = schema
+    ? byValue((item) => valueFor(item, schema.field), options.direction ?? schema.direction)
+    : (a: CollectionItem, b: CollectionItem) => (options.direction === 'desc' ? -bySlug(a, b) : bySlug(a, b))
+
+  const placed = items.filter((item) => item.order !== null)
+  if (placed.length === 0) return [...items].sort(bySchema)
+
+  placed.sort(byValue((item) => item.order, options.direction ?? 'asc'))
+  const unplaced = items.filter((item) => item.order === null).sort(bySchema)
+
+  return schema ? [...unplaced, ...placed] : [...placed, ...unplaced]
 }
 
-export function applyListOptions(
-  items: readonly CollectionItem[],
+export function applyListOptions<Item extends CollectionItem>(
+  items: readonly Item[],
   collection: ResolvedCollection | null,
   options: ListOptions = {},
-): CollectionItem[] {
+): Item[] {
   let result = options.includeDrafts ? [...items] : items.filter((item) => !item.draft)
 
   if (options.filter) result = result.filter(options.filter)

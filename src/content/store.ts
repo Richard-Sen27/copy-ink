@@ -15,12 +15,26 @@ import {
 } from '../core/paths.js'
 import { parseContent } from '../core/yaml.js'
 import type { CollectionItem } from './collections.js'
+import { layerContent } from './layers.js'
 
 export interface ScopeContent {
   readonly scope: string
   readonly locale: string
   readonly path: string
   readonly data: ContentData
+}
+
+/**
+ * Content as a visitor sees it in one locale: `data` has the default locale
+ * filling the gaps, `own` is only what the requested locale's file says. The
+ * difference between the two is what is still untranslated.
+ */
+export interface LocalisedContent extends ScopeContent {
+  readonly own: ContentData | null
+}
+
+export interface LocalisedItem extends CollectionItem {
+  readonly own: ContentData | null
 }
 
 export interface ContentStoreOptions {
@@ -107,27 +121,38 @@ export class ContentStore {
   }
 
   /**
-   * Reads a scope, falling back to the default locale when `localeFallback` is
-   * `default`. The returned `locale` is the one the data actually came from.
+   * Reads a scope, filling whatever the locale has not translated from the
+   * default locale when `localeFallback` is `default`. The returned `locale`
+   * is the default one only when the requested locale has no file at all.
    */
-  readWithFallback(scope: string, locale: string): ScopeContent | null {
+  readWithFallback(scope: string, locale: string): LocalisedContent | null {
     const direct = this.read(scope, locale)
-    if (direct) return direct
+    const base = this.fallsBack(locale) ? this.read(scope, this.config.defaultLocale) : null
 
-    if (this.config.localeFallback !== 'default' || locale === this.config.defaultLocale) {
-      return null
+    if (!direct) return base && { ...base, own: null }
+
+    return {
+      ...direct,
+      data: base ? layerContent(base.data, direct.data) : direct.data,
+      own: direct.data,
     }
+  }
 
-    return this.read(scope, this.config.defaultLocale)
+  private fallsBack(locale: string): boolean {
+    return this.config.localeFallback === 'default' && locale !== this.config.defaultLocale
   }
 
   /**
    * Addressable page scopes for one locale. In root mode the default locale
    * lives at the content root, so the other locales' folders sit alongside the
-   * pages and must not be walked as if they were routes.
+   * pages and must not be walked as if they were routes. Neither must a
+   * collection kept outside `_collections`.
    */
   listScopes(locale: string): ScopeEntry[] {
-    const skipDirs = [COLLECTIONS_DIR]
+    const skipDirs = [
+      COLLECTIONS_DIR,
+      ...Object.values(this.config.collections).map((collection) => collection.path),
+    ]
 
     if (this.layout === 'root' && locale === this.config.defaultLocale) {
       skipDirs.push(...this.config.locales.filter((entry) => entry !== this.config.defaultLocale))
@@ -151,53 +176,81 @@ export class ContentStore {
     return join(this.localeRoot(locale), this.collection(name).path)
   }
 
-  /** Every item in a collection, unsorted and including drafts. */
-  listCollectionItems(name: string, locale: string): CollectionItem[] {
-    const collection = this.collection(name)
+  /** The files behind a collection, without reading any of them. */
+  listCollectionFiles(name: string, locale: string): Array<{ slug: string; path: string }> {
     const dir = this.collectionDir(name, locale)
-    const out: CollectionItem[] = []
+    const out: Array<{ slug: string; path: string }> = []
 
     for (const entry of this.fs.readdir(dir)) {
-      const match = /^(.+)\.(ya?ml)$/.exec(entry)
-      if (!match) continue
-
-      const slug = match[1]!
-      if (slug.startsWith('_')) continue
-
-      const path = join(dir, entry)
-      const data = this.parseFile(path)
-
-      out.push({
-        collection: collection.name,
-        slug,
-        locale,
-        path,
-        data,
-        draft: data._draft === true,
-        order: typeof data._order === 'number' ? data._order : null,
-      })
+      const slug = /^(.+)\.ya?ml$/.exec(entry)?.[1]
+      if (!slug || slug.startsWith('_')) continue
+      out.push({ slug, path: join(dir, entry) })
     }
 
     return out
   }
 
-  readCollectionItem(name: string, slug: string, locale: string): CollectionItem | null {
-    return this.listCollectionItems(name, locale).find((item) => item.slug === slug) ?? null
+  private toItem(name: string, slug: string, locale: string, path: string, data: ContentData): CollectionItem {
+    return {
+      collection: name,
+      slug,
+      locale,
+      path,
+      data,
+      draft: data._draft === true,
+      order: typeof data._order === 'number' ? data._order : null,
+    }
+  }
+
+  /** Every item in a collection, unsorted and including drafts. */
+  listCollectionItems(name: string, locale: string): CollectionItem[] {
+    return this.listCollectionFiles(name, locale).map(({ slug, path }) =>
+      this.toItem(name, slug, locale, path, this.parseFile(path)),
+    )
   }
 
   /**
-   * Reads an item, falling back to the default locale so an untranslated post
-   * still renders rather than 404ing.
+   * Reads one item, and only that one — a page showing one post has no reason
+   * to parse the other five hundred, or to fail because one of them is broken.
+   * The slug is matched against the directory listing rather than joined into
+   * a path, so nothing in a URL can address a file outside the collection.
    */
-  readCollectionItemWithFallback(name: string, slug: string, locale: string): CollectionItem | null {
-    const direct = this.readCollectionItem(name, slug, locale)
-    if (direct) return direct
+  readCollectionItem(name: string, slug: string, locale: string): CollectionItem | null {
+    const file = this.listCollectionFiles(name, locale).find((entry) => entry.slug === slug)
+    return file ? this.toItem(name, slug, locale, file.path, this.parseFile(file.path)) : null
+  }
 
-    if (this.config.localeFallback !== 'default' || locale === this.config.defaultLocale) {
-      return null
-    }
+  private layerItem(direct: CollectionItem | null, base: CollectionItem | null): LocalisedItem | null {
+    if (!direct) return base && { ...base, own: null }
+    if (!base) return { ...direct, own: direct.data }
 
-    return this.readCollectionItem(name, slug, this.config.defaultLocale)
+    const data = layerContent(base.data, direct.data)
+    return { ...this.toItem(direct.collection, direct.slug, direct.locale, direct.path, data), own: direct.data }
+  }
+
+  /**
+   * Reads an item, filling what is untranslated from the default locale so a
+   * post without a translation still renders rather than 404ing.
+   */
+  readCollectionItemWithFallback(name: string, slug: string, locale: string): LocalisedItem | null {
+    return this.layerItem(
+      this.readCollectionItem(name, slug, locale),
+      this.fallsBack(locale) ? this.readCollectionItem(name, slug, this.config.defaultLocale) : null,
+    )
+  }
+
+  /** Every item visible in a locale: its own, plus those not translated yet. */
+  listCollectionItemsWithFallback(name: string, locale: string): LocalisedItem[] {
+    const own = new Map(this.listCollectionItems(name, locale).map((item) => [item.slug, item]))
+    const base = new Map(
+      (this.fallsBack(locale) ? this.listCollectionItems(name, this.config.defaultLocale) : []).map(
+        (item) => [item.slug, item],
+      ),
+    )
+
+    return [...new Set([...base.keys(), ...own.keys()])].map(
+      (slug) => this.layerItem(own.get(slug) ?? null, base.get(slug) ?? null)!,
+    )
   }
 
   /** Public-relative image mirror directory for a scope. */

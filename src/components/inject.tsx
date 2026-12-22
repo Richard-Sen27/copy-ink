@@ -3,6 +3,34 @@ import { CTX_PROP, type CopyContext } from './context.js'
 import { isFieldKind, kindOf } from './kinds.js'
 
 /**
+ * An element handed over in a prop — `title={<Copy field="title" />}` — is as
+ * much part of the tree as a child, and nothing on screen says which it was.
+ */
+function injectProps(props: Record<string, unknown>, ctx: CopyContext): Record<string, unknown> | null {
+  let changed: Record<string, unknown> | null = null
+
+  for (const [name, value] of Object.entries(props)) {
+    if (name === 'children') continue
+
+    // Mapped by hand rather than through `Children.map`, which would rewrite
+    // the keys of an array the receiving component may want to read.
+    const next = Array.isArray(value)
+      ? value.map((entry: unknown) => (isValidElement(entry) ? injectContext(entry, ctx) : entry))
+      : isValidElement(value)
+        ? injectContext(value, ctx)
+        : value
+
+    const same = Array.isArray(value)
+      ? (next as unknown[]).every((entry, index) => entry === value[index])
+      : next === value
+
+    if (!same) changed = { ...(changed ?? {}), [name]: next }
+  }
+
+  return changed
+}
+
+/**
  * Walks a statically-known element tree and hands `CopyContext` to every
  * copy-ink field component inside it.
  *
@@ -46,11 +74,11 @@ export function injectContext(node: ReactNode, ctx: CopyContext): ReactNode {
     return cloneElement(element, { [CTX_PROP]: ctx })
   }
 
+  const props = injectProps(element.props, ctx)
   const children = element.props.children as ReactNode
-  if (children === undefined || children === null) return node
-
   const mapped = injectContext(children, ctx)
-  if (mapped === children) return node
 
-  return cloneElement(element, undefined, mapped)
+  if (mapped === children) return props ? cloneElement(element, props) : node
+
+  return cloneElement(element, props ?? undefined, mapped)
 }

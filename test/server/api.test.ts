@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { getCopy, getItem, getList, getSlugs } from '../../src/server/api.js'
 import { generateMetadata, getMetadata } from '../../src/server/metadata.js'
-import { resetRuntime } from '../../src/server/runtime.js'
-import { createTestRuntime } from '../helpers/runtime.js'
+import { memoryFs } from '../../src/core/fs.js'
+import { resetRuntime, setupCopyInk } from '../../src/server/runtime.js'
+import { baseConfig, createTestRuntime, defaultFiles } from '../helpers/runtime.js'
 
 afterEach(() => resetRuntime())
 
@@ -136,5 +137,63 @@ describe('getMetadata', () => {
     })
 
     expect(await getMetadata({ scope: 'contact' })).toMatchObject({ title: 'Contact' })
+  })
+})
+
+describe('drafts', () => {
+  it('reads as null to a visitor, as itself to an editor or on request', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await getItem('posts', 'hidden')).toBeNull()
+    expect((await getItem('posts', 'hidden', { includeDrafts: true }))?.slug).toBe('hidden')
+
+    createTestRuntime({ path: '/', editing: true })
+    expect((await getItem('posts', 'hidden'))?.slug).toBe('hidden')
+  })
+
+  it('stays out of the slugs when there is no request at all', async () => {
+    resetRuntime()
+    setupCopyInk(baseConfig, { root: 'site', fs: memoryFs(defaultFiles) })
+
+    expect(await getSlugs('posts')).toEqual(['second', 'hello-world'])
+    expect(await getItem('posts', 'hidden')).toBeNull()
+  })
+})
+
+describe('reading a partly translated site', () => {
+  it('falls back per field and per item, and hands out no internals', async () => {
+    createTestRuntime({ path: '/' })
+    const copy = await getCopy({ scope: '', locale: 'de' })
+
+    expect([copy.get('heroTitle'), copy.get('hero.subtitle')]).toEqual(['Hallo!', 'We make things.'])
+
+    const [first] = await getList('posts', { locale: 'de' })
+    expect(first?.slug).toBe('second')
+    expect(first).not.toHaveProperty('own')
+  })
+
+  it('reports an empty key as absent', async () => {
+    createTestRuntime({ path: '/', files: { 'site/content/_index.yml': 'a:\n' } })
+    expect((await getCopy()).has('a')).toBe(false)
+  })
+})
+
+describe('getMetadata beyond title and description', () => {
+  it('passes Next metadata through, resolves images and drops the rest', async () => {
+    createTestRuntime({
+      path: '/about',
+      files: {
+        'site/content/about/_index.yml':
+          'meta:\n  title: 2026\n  robots: noindex\n  mine: x\n  openGraph:\n    title: "Shared"\n    images:\n      - _type: image\n        src: og.png\n        alt: "Team"\n        width: 1200\n        height: 630\n',
+      },
+    })
+
+    expect(await getMetadata()).toEqual({
+      title: '2026',
+      robots: 'noindex',
+      openGraph: {
+        title: 'Shared',
+        images: [{ url: '/content/about/og.png', alt: 'Team', width: 1200, height: 630 }],
+      },
+    })
   })
 })

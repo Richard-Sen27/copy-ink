@@ -200,3 +200,85 @@ describe('ContentStore caching', () => {
     expect(s.read('contact', 'en')?.data).toEqual({ heroTitle: 'Changed' })
   })
 })
+
+describe('ContentStore field-level fallback', () => {
+  const files = {
+    ...rootModeFiles,
+    'site/content/contact.yml':
+      'title: "Contact"\nhero:\n  a: "A"\n  b: "B"\nempty: "x"\nblank: "x"\nimg:\n  _type: image\n  src: a.png\n  alt: en\n_locked:\n  - title\n',
+    'site/content/de/contact.yml':
+      'hero:\n  a: "Ä"\nempty: ""\nblank:\nimg:\n  _type: image\n  src: b.png\n',
+    'site/content/de/_collections/posts/second.yml': 'title: "Zweiter"\n',
+  }
+
+  it('fills only what the translation leaves out', () => {
+    const result = store(files).readWithFallback('contact', 'de')
+
+    expect(result?.data).toEqual({
+      title: 'Contact',
+      hero: { a: 'Ä', b: 'B' },
+      empty: '',
+      blank: 'x',
+      img: { _type: 'image', src: 'b.png' },
+      _locked: ['title'],
+    })
+    expect(result?.own).not.toHaveProperty('title')
+  })
+
+  it('keeps a translated draft a draft until the translation says otherwise', () => {
+    expect(store(files).readCollectionItemWithFallback('posts', 'second', 'de')).toMatchObject({
+      draft: true,
+      locale: 'de',
+      data: { title: 'Zweiter', date: '2026-02-02' },
+    })
+
+    const published = store({
+      ...files,
+      'site/content/de/_collections/posts/second.yml': '_draft: false\n',
+    })
+    expect(published.readCollectionItemWithFallback('posts', 'second', 'de')?.draft).toBe(false)
+  })
+
+  it('lists untranslated items alongside translated ones', () => {
+    const items = store(files).listCollectionItemsWithFallback('posts', 'de')
+    expect(items.map((i) => [i.slug, i.locale])).toEqual([
+      ['hello-world', 'en'],
+      ['second', 'de'],
+    ])
+  })
+})
+
+describe('ContentStore single reads', () => {
+  it('is not taken down by a broken neighbour', () => {
+    const s = store({ ...rootModeFiles, 'site/content/_collections/posts/bad.yml': 'a: "x\n' })
+    expect(s.readCollectionItem('posts', 'hello-world', 'en')?.slug).toBe('hello-world')
+  })
+
+  it('cannot be pointed outside the collection', () => {
+    expect(store().readCollectionItem('posts', '../../contact', 'en')).toBeNull()
+  })
+})
+
+describe('ContentStore.listScopes', () => {
+  const scopes = (files: Record<string, string>, s = store(files)) => s.listScopes('en').map((e) => e.scope)
+
+  it('skips the locale folder, not every folder that shares its name', () => {
+    const found = scopes({ ...rootModeFiles, 'site/content/shipping/de.yml': 'a: 1\n', 'site/content/shipping/de/_index.yml': 'a: 1\n' })
+    expect(found).toContain('shipping/de')
+    expect(found).not.toContain('de')
+  })
+
+  it('does not list a collection kept outside _collections as pages', () => {
+    const outside = resolveConfig(
+      defineConfig({
+        backend: { type: 'local' },
+        collections: { news: { path: 'news', slugFrom: 'title', fields: { title: { type: 'text' } } } },
+      }),
+    ).config
+    const files = { 'site/content/_index.yml': 'a: 1\n', 'site/content/news/a.yml': 'title: x\n' }
+
+    expect(
+      scopes(files, new ContentStore({ root: 'site', config: outside, fs: memoryFs(files), cache: false })),
+    ).toEqual([''])
+  })
+})

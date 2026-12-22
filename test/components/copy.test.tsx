@@ -119,3 +119,46 @@ describe('<Copy> in editor mode', () => {
     expect(html).toContain('>About us<')
   })
 })
+
+describe('<Copy> on a value that is not there yet', () => {
+  const files = { 'site/content/_index.yml': 'heroTitle:\n' }
+
+  it('treats an empty key as missing rather than failing the page', async () => {
+    createTestRuntime({ path: '/', files })
+    expect(await render(<Copy field="heroTitle" />)).toBe('')
+
+    createTestRuntime({ path: '/', files, editing: true })
+    expect(await render(<Copy field="heroTitle" />)).toContain('data-copy-empty="true"')
+  })
+
+  it('does not find object internals', async () => {
+    createTestRuntime({ path: '/' })
+    expect(await render(<Copy field="constructor" />)).toBe('')
+  })
+})
+
+describe('<Copy> on a partly translated page', () => {
+  const files = { 'site/content/de/_index.yml': 'hero:\n  cta: "Los"\n' }
+
+  it('falls back for the one field, not the whole file', async () => {
+    createTestRuntime({ path: '/de', files })
+    expect(await render(<Copy field="hero.subtitle" />)).toBe('We make things.')
+    expect(await render(<Copy field="hero.cta" />)).toBe('Los')
+  })
+
+  it('marks only what came from the fallback, and only for an editor', async () => {
+    createTestRuntime({ path: '/de', files, editing: true })
+    expect(await render(<Copy field="heroTitle" />)).toContain('data-copy-fallback="en"')
+    expect(await render(<Copy field="hero.cta" />)).not.toContain('data-copy-fallback')
+  })
+
+  it('renders nothing for it when localeFallback is empty', async () => {
+    createTestRuntime({ path: '/de', files, config: { ...baseConfig, localeFallback: 'empty' } })
+    expect(await render(<Copy field="heroTitle" />)).toBe('')
+  })
+
+  it('finds the content of a route with an umlaut', async () => {
+    createTestRuntime({ path: '/%C3%BCber-uns', files: { 'site/content/über-uns.yml': 'heroTitle: "Wir"\n' } })
+    expect(await render(<Copy field="heroTitle" />)).toBe('Wir')
+  })
+})

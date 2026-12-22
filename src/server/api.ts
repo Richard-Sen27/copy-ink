@@ -1,24 +1,32 @@
 import { applyListOptions, type CollectionItem, type ListOptions } from '../content/collections.js'
-import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import { getAtPath, isMissingValue, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import type {
+  ItemData,
+  KnownCollection,
+  KnownField,
+  KnownLocale,
+  KnownScope,
+} from '../types/registry.js'
 import { resolveLocale, resolveRouteContext } from './route-context.js'
 import { getRuntime } from './runtime.js'
+import { toHostItem, visibleItem } from './visibility.js'
 
 export interface CopyReader {
   readonly scope: string
   readonly locale: string
   /** Coerced to a string; a missing field reads as `''`. */
-  get(field: string): string
+  get(field: KnownField): string
   /** The raw parsed value, including typed nodes. */
-  raw(field: string): unknown
-  has(field: string): boolean
+  raw<Value = unknown>(field: KnownField): Value
+  has(field: KnownField): boolean
   /** The whole parsed document. */
   all(): ContentData
 }
 
 export interface GetCopyOptions {
   /** Always absolute. Defaults to the current route. */
-  readonly scope?: string
-  readonly locale?: string
+  readonly scope?: KnownScope
+  readonly locale?: KnownLocale
 }
 
 function toReader(scope: string, locale: string, data: ContentData): CopyReader {
@@ -27,8 +35,8 @@ function toReader(scope: string, locale: string, data: ContentData): CopyReader 
   return {
     scope,
     locale,
-    raw: read,
-    has: (field) => read(field) !== undefined,
+    raw: <Value,>(field: string) => read(field) as Value,
+    has: (field) => !isMissingValue(read(field)),
     all: () => data,
     get: (field) => {
       const value = read(field)
@@ -58,40 +66,52 @@ export async function getCopy(options: GetCopyOptions = {}): Promise<CopyReader>
 }
 
 export interface GetItemOptions {
-  readonly locale?: string
+  readonly locale?: KnownLocale
+  /** Returns a `_draft: true` item to visitors too. Off, only an editor gets one. */
+  readonly includeDrafts?: boolean
 }
 
-/** One collection item, with the same default-locale fallback as `<Copy.Item>`. */
-export async function getItem(
-  collection: string,
+/**
+ * One collection item, with the same default-locale fallback as `<Copy.Item>`.
+ * A draft reads as null outside editor mode, so a page that answers null with
+ * `notFound()` keeps it off the site.
+ */
+export async function getItem<Name extends KnownCollection>(
+  collection: Name,
   slug: string,
   options: GetItemOptions = {},
-): Promise<CollectionItem | null> {
+): Promise<CollectionItem<ItemData<Name>> | null> {
   const runtime = getRuntime()
   const locale = await resolveLocale(runtime, options.locale)
-  return runtime.store.readCollectionItemWithFallback(collection, slug, locale)
+  const item = runtime.store.readCollectionItemWithFallback(collection, slug, locale)
+
+  const visible = await visibleItem(runtime, item, options.includeDrafts)
+  return visible && toHostItem<Name>(visible)
 }
 
-export interface GetListOptions extends ListOptions {
-  readonly locale?: string
+export interface GetListOptions<Data = ContentData> extends ListOptions<Data> {
+  readonly locale?: KnownLocale
 }
 
 /** Every visible item in a collection, ordered the same way `<Copy.List>` orders. */
-export async function getList(
-  collection: string,
-  options: GetListOptions = {},
-): Promise<CollectionItem[]> {
+export async function getList<Name extends KnownCollection>(
+  collection: Name,
+  options: GetListOptions<ItemData<Name>> = {},
+): Promise<CollectionItem<ItemData<Name>>[]> {
   const runtime = getRuntime()
   const locale = await resolveLocale(runtime, options.locale)
 
   return applyListOptions(
-    runtime.store.listCollectionItems(collection, locale),
+    runtime.store.listCollectionItemsWithFallback(collection, locale),
     runtime.store.collection(collection),
-    options,
-  )
+    options as ListOptions,
+  ).map((item) => toHostItem<Name>(item))
 }
 
 /** Slugs for `generateStaticParams`. */
-export async function getSlugs(collection: string, options: GetItemOptions = {}): Promise<string[]> {
+export async function getSlugs(
+  collection: KnownCollection,
+  options: GetItemOptions = {},
+): Promise<string[]> {
   return (await getList(collection, options)).map((item) => item.slug)
 }

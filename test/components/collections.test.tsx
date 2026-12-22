@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Copy } from '../../src/index.js'
 import { resetRuntime } from '../../src/server/runtime.js'
 import { baseConfig, createTestRuntime, render } from '../helpers/runtime.js'
@@ -182,5 +182,91 @@ describe('<Copy.List>', () => {
 
     expect(html).toContain('<span>0:second</span>')
     expect(html).toContain('<span>1:hello-world</span>')
+  })
+})
+
+const DE_POST = { 'site/content/de/_collections/posts/second.yml': 'title: "Zweiter Beitrag"\n' }
+
+describe('collections in a locale that is partly translated', () => {
+  it('lists every item, translated where it can', async () => {
+    createTestRuntime({ path: '/de/blog', files: DE_POST })
+
+    const html = await render(
+      <Copy.List collection="posts">
+        {(item) => <i key={item.slug}><Copy field="title" /></i>}
+      </Copy.List>,
+    )
+
+    expect(html).toBe('<i>Zweiter Beitrag</i><i>Hello world</i>')
+  })
+
+  it('leaves untranslated items out when localeFallback is empty', async () => {
+    createTestRuntime({ path: '/de/blog', files: DE_POST, config: { ...baseConfig, localeFallback: 'empty' } })
+
+    const html = await render(
+      <Copy.List collection="posts">{(item) => <i key={item.slug}>{item.slug}</i>}</Copy.List>,
+    )
+
+    expect(html).toBe('<i>second</i>')
+  })
+
+  it('addresses an edit to the locale on screen, never to the source language', async () => {
+    createTestRuntime({ path: '/de/blog/hello-world', editing: true })
+
+    const html = await render(
+      <Copy.Item collection="posts" item="hello-world"><Copy field="title" /></Copy.Item>,
+    )
+
+    expect(html).toContain('data-copy-locale="de"')
+    expect(html).toContain('data-copy-fallback="en"')
+    expect(html).toContain('data-copy-mirror="content/de/_collections/posts/hello-world"')
+  })
+})
+
+describe('drafts by URL', () => {
+  const page = (
+    <Copy.Item collection="posts" item="hidden"><Copy field="title" /></Copy.Item>
+  )
+
+  it('is nothing to a visitor and itself to an editor', async () => {
+    createTestRuntime({ path: '/blog/hidden' })
+    expect(await render(page)).toBe('')
+
+    createTestRuntime({ path: '/blog/hidden', editing: true })
+    expect(await render(page)).toContain('Hidden')
+  })
+
+  it('renders on request', async () => {
+    createTestRuntime({ path: '/blog/hidden' })
+    expect(
+      await render(
+        <Copy.Item collection="posts" item="hidden" includeDrafts><Copy field="title" /></Copy.Item>,
+      ),
+    ).toBe('Hidden')
+  })
+
+  it('does not look for a session to show a published item', async () => {
+    const runtime = createTestRuntime({ path: '/blog/hello-world' })
+    const lookups = vi.spyOn(runtime, 'editorSession')
+    await Copy.Item({ collection: 'posts', item: 'hello-world', children: null })
+
+    expect(lookups).not.toHaveBeenCalled()
+  })
+})
+
+describe('fields handed over in a prop', () => {
+  it('resolves them against the item, alone or in an array', async () => {
+    createTestRuntime({ path: '/blog/hello-world' })
+    const Card = ({ title, tags }: { title: React.ReactNode; tags: React.ReactNode[] }) => (
+      <section>{title}{tags}</section>
+    )
+
+    const html = await render(
+      <Copy.Item collection="posts" item="hello-world">
+        <Card title={<b><Copy field="title" /></b>} tags={[<i key="s"><Copy field="status" /></i>]} />
+      </Copy.Item>,
+    )
+
+    expect(html).toBe('<section><b>Hello world</b><i>live</i></section>')
   })
 })

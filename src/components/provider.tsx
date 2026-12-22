@@ -1,7 +1,8 @@
 'use client'
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import { getAtPath, isMissingValue, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import type { KnownField } from '../types/registry.js'
 
 export interface CopySnapshot {
   readonly scope: string
@@ -13,10 +14,10 @@ export interface CopyAccessor {
   readonly scope: string
   readonly locale: string
   /** Coerced to a string; missing fields read as `''`. */
-  get(field: string): string
+  get(field: KnownField): string
   /** The raw parsed value, including typed nodes. */
-  raw(field: string): unknown
-  has(field: string): boolean
+  raw<Value = unknown>(field: KnownField): Value
+  has(field: KnownField): boolean
 }
 
 const SnapshotContext = createContext<CopySnapshot | null>(null)
@@ -54,8 +55,8 @@ export function useCopy(): CopyAccessor {
     return {
       scope: snapshot.scope,
       locale: snapshot.locale,
-      raw: read,
-      has: (field) => read(field) !== undefined,
+      raw: <Value,>(field: string) => read(field) as Value,
+      has: (field) => !isMissingValue(read(field)),
       get: (field) => {
         const value = read(field)
         if (value === undefined || value === null) return ''

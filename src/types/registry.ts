@@ -31,3 +31,10 @@ export interface CopyInkCollectionData {}
 
 export type CollectionDataFor<Name extends string> =
   CopyInkCollectionData extends Record<Name, infer Data> ? Data : Record<string, unknown>
+
+/**
+ * An item's `data`: the generated shape where there is one, and `unknown` for
+ * any other key. A field added since the last `copy-ink types` run needs a
+ * cast, but it never stops the project compiling.
+ */
+export type ItemData<Name extends string> = CollectionDataFor<Name> & Record<string, unknown>

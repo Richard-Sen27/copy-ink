@@ -1,30 +1,33 @@
 import { applyListOptions, type CollectionItem, type SortDirection } from '../content/collections.js'
 import { collectionItemScope } from '../core/paths.js'
-import type { KnownCollection, KnownLocale } from '../types/registry.js'
+import type { ItemData, KnownCollection, KnownLocale } from '../types/registry.js'
 import { resolveLocale } from '../server/route-context.js'
 import { getRuntime } from '../server/runtime.js'
+import { toHostItem } from '../server/visibility.js'
 import type { CopyContext } from './context.js'
 import { injectContext } from './inject.js'
 import { markKind } from './kinds.js'
 
-export interface CopyListProps {
-  collection: KnownCollection
+export interface CopyListProps<Name extends KnownCollection = KnownCollection> {
+  collection: Name
   locale?: KnownLocale
   limit?: number
   orderBy?: string
   direction?: SortDirection
-  filter?: (item: CollectionItem) => boolean
+  filter?: (item: CollectionItem<ItemData<Name>>) => boolean
   /** Rendered when the collection has no visible items. */
   empty?: React.ReactNode
-  children: (item: CollectionItem, index: number) => React.ReactNode
+  children: (item: CollectionItem<ItemData<Name>>, index: number) => React.ReactNode
 }
 
 /**
  * Iterates a collection, scoping each rendered row to its own item. Drafts are
  * hidden outside editor mode so a `_draft: true` item never publishes by
- * accident.
+ * accident. Items without a translation appear in the default locale.
  */
-async function CopyList(props: CopyListProps): Promise<React.ReactNode> {
+async function CopyList<Name extends KnownCollection>(
+  props: CopyListProps<Name>,
+): Promise<React.ReactNode> {
   const runtime = getRuntime()
   const locale = await resolveLocale(runtime, props.locale)
 
@@ -32,13 +35,13 @@ async function CopyList(props: CopyListProps): Promise<React.ReactNode> {
   const session = await runtime.editorSession()
 
   const items = applyListOptions(
-    runtime.store.listCollectionItems(props.collection, locale),
+    runtime.store.listCollectionItemsWithFallback(props.collection, locale),
     collection,
     {
       ...(props.limit === undefined ? {} : { limit: props.limit }),
       ...(props.orderBy === undefined ? {} : { orderBy: props.orderBy }),
       ...(props.direction === undefined ? {} : { direction: props.direction }),
-      ...(props.filter === undefined ? {} : { filter: props.filter }),
+      ...(props.filter === undefined ? {} : { filter: props.filter as (item: CollectionItem) => boolean }),
       includeDrafts: session !== null,
     },
   )
@@ -48,15 +51,16 @@ async function CopyList(props: CopyListProps): Promise<React.ReactNode> {
   return items.map((item, index) => {
     const ctx: CopyContext = {
       scope: collectionItemScope(collection.path, item.slug),
-      locale: item.locale,
+      locale,
       collection: props.collection,
       slug: item.slug,
       data: item.data,
-      mirror: runtime.store.collectionMirrorFor(props.collection, item.slug, item.locale),
+      own: item.own,
+      mirror: runtime.store.collectionMirrorFor(props.collection, item.slug, locale),
     }
 
     return (
-      <CopyListRow key={item.slug}>{injectContext(props.children(item, index), ctx)}</CopyListRow>
+      <CopyListRow key={item.slug}>{injectContext(props.children(toHostItem<Name>(item), index), ctx)}</CopyListRow>
     )
   })
 }

@@ -1,6 +1,6 @@
 import type { FieldSchema } from '../config/index.js'
 import { CopyInkError } from '../core/errors.js'
-import { getAtPath, parseFieldPath, type ContentData } from '../core/path-expr.js'
+import { getAtPath, isMissingValue, parseFieldPath, type ContentData } from '../core/path-expr.js'
 import { normaliseScope } from '../core/paths.js'
 import { resolveLocale, resolveRouteContext } from '../server/route-context.js'
 import type { CopyInkRuntime } from '../server/runtime.js'
@@ -19,6 +19,8 @@ export interface ResolvedField {
   readonly scope: string
   /** Locale the value was actually read from, after any fallback. */
   readonly locale: string
+  /** That locale again when it is not the requested one, else null. */
+  readonly fallback: string | null
   /** Locale that was asked for, which is what an edit would write to. */
   readonly requestedLocale: string
   readonly mirror: string
@@ -65,7 +67,8 @@ export async function resolveField(
     scope: string
     requestedLocale: string
     data: ContentData | undefined
-    sourceLocale: string
+    /** What the requested locale's own file says, before any fallback. */
+    own: ContentData | null | undefined
     collection: string | null
     slug: string | null
     mirror: string
@@ -73,12 +76,19 @@ export async function resolveField(
   }): ResolvedField => {
     const value = input.data === undefined ? undefined : getAtPath(input.data, segments)
     const schema = schemaFor(runtime, input.collection, request.field)
+    const missing = isMissingValue(value)
+
+    // Fallback is decided per field: a page can be translated apart from one
+    // line, and that line is what the editor has to point out.
+    const translated = input.own ? !isMissingValue(getAtPath(input.own, segments)) : false
+    const fallback = !missing && !translated ? config.defaultLocale : null
 
     return {
       value,
-      missing: value === undefined,
+      missing,
       scope: input.scope,
-      locale: input.sourceLocale,
+      locale: fallback ?? input.requestedLocale,
+      fallback,
       requestedLocale: input.requestedLocale,
       mirror: input.mirror,
       defaultMirror: input.defaultMirror,
@@ -99,7 +109,7 @@ export async function resolveField(
       scope,
       requestedLocale: locale,
       data: content?.data,
-      sourceLocale: content?.locale ?? locale,
+      own: content?.own,
       collection: null,
       slug: null,
       mirror: store.mirrorFor(scope, locale),
@@ -115,14 +125,14 @@ export async function resolveField(
     if (ctx.collection && ctx.slug) {
       const item =
         locale === ctx.locale && ctx.data
-          ? { data: ctx.data, locale: ctx.locale, slug: ctx.slug }
+          ? { data: ctx.data, own: ctx.own === undefined ? ctx.data : ctx.own }
           : store.readCollectionItemWithFallback(ctx.collection, ctx.slug, locale)
 
       return finish({
         scope: ctx.scope,
         requestedLocale: locale,
         data: item?.data,
-        sourceLocale: item?.locale ?? locale,
+        own: item?.own,
         collection: ctx.collection,
         slug: ctx.slug,
         mirror: store.collectionMirrorFor(ctx.collection, ctx.slug, locale),
@@ -132,14 +142,14 @@ export async function resolveField(
 
     const content =
       locale === ctx.locale && ctx.data
-        ? { data: ctx.data, locale: ctx.locale }
+        ? { data: ctx.data, own: ctx.own === undefined ? ctx.data : ctx.own }
         : store.readWithFallback(ctx.scope, locale)
 
     return finish({
       scope: ctx.scope,
       requestedLocale: locale,
       data: content?.data,
-      sourceLocale: content?.locale ?? locale,
+      own: content?.own,
       collection: null,
       slug: null,
       mirror: ctx.mirror ?? store.mirrorFor(ctx.scope, locale),
@@ -155,7 +165,7 @@ export async function resolveField(
     scope: route.scope,
     requestedLocale: route.locale,
     data: content?.data,
-    sourceLocale: content?.locale ?? route.locale,
+    own: content?.own,
     collection: null,
     slug: null,
     mirror: store.mirrorFor(route.scope, route.locale),
@@ -178,6 +188,7 @@ export function editorAttributes(
     ...(resolved.collection ? { 'data-copy-collection': resolved.collection } : {}),
     ...(resolved.slug ? { 'data-copy-slug': resolved.slug } : {}),
     ...(resolved.missing ? { 'data-copy-empty': 'true' } : {}),
+    ...(resolved.fallback ? { 'data-copy-fallback': resolved.fallback } : {}),
     ...(resolved.locked ? { 'data-copy-locked': 'true' } : {}),
   }
 }

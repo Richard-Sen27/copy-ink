@@ -10,12 +10,15 @@ export const CTX_PROP = '__copyInkCtx'
 
 export interface CopyContext {
   readonly scope: string
+  /** Locale that was asked for, which is where an edit goes — never the fallback. */
   readonly locale: string
   /** Set when the context came from a collection rather than a route. */
   readonly collection?: string
   readonly slug?: string
   /** Item data, already read — saves every child re-reading the file. */
   readonly data?: ContentData
+  /** The part of `data` that `locale` itself provides; null when none of it is. */
+  readonly own?: ContentData | null
   /** Public-relative image mirror directory for this context. */
   readonly mirror?: string
 }
