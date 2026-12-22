@@ -1,0 +1,16 @@
+title: Salt jars
+summary: Black outside, white inside, and a lid you can lift with your elbow.
+kind: vessels
+techniques:
+  - thrown
+  - salt
+year: 2022
+pieces: 80
+cover:
+  _type: image
+  src: cover.webp
+  alt: A large dark jar and a small white one
+  width: 1200
+  height: 1500
+body: Made for our own kitchen, and then for everybody who came by. The jar keeps salt dry even here, and that is saying something.
+_order: 7

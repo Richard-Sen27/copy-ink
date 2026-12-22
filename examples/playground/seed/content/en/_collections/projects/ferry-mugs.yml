@@ -1,0 +1,39 @@
+title: Mugs that stay on the ferry
+summary: A wider foot, a lower centre of gravity and a handle for gloves.
+kind: tableware
+techniques:
+  - thrown
+  - cast
+year: 2025
+pieces: 240
+client: The island ferry
+cover:
+  _type: image
+  src: cover.webp
+  alt: Four mugs in blue, grey and white, two of them stacked
+  width: 1200
+  height: 1500
+gallery:
+  - _type: image
+    src: stack.webp
+    alt: Two mugs stacked, one beside them
+    width: 1200
+    height: 900
+  - _type: image
+    src: shelf.webp
+    alt: Mugs drying on three boards
+    width: 1200
+    height: 900
+body: |-
+  The crossing takes fifty minutes and there is always one wave. The old mugs did not survive it.
+
+  ## The test
+
+  We put prototypes on a door, filled them with water and lifted one end. The winner stayed put at nineteen degrees. The ferry has never gone beyond twelve.
+
+  - Height: 9 cm
+  - Foot: 8 cm, unglazed, for grip
+  - Handle: room for three fingers in a glove
+
+  Most of the mugs are still on board. A few have been seen in kitchens on the island.
+_order: 2

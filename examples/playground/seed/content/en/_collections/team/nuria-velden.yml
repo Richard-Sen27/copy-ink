@@ -1,0 +1,15 @@
+name: Nuria Velden
+role: Glazes
+photo:
+  _type: image
+  src: portrait.webp
+  alt: Portrait of Nuria Velden
+  width: 800
+  height: 1000
+since: 2018-09-01
+bio: A chemist who prefers buckets to laboratories. Has a jar of mud from every beach she has ever visited, and will tell you about them.
+languages:
+  - es
+  - de
+  - en
+_order: 3

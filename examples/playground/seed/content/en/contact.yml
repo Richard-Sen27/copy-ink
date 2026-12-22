@@ -1,0 +1,38 @@
+meta:
+  title: "Contact and opening hours"
+  description: "Where we are, when the door is open and how to reach us."
+
+title: "The door with the bell"
+lede: "Drop in, call or write. If it is about a repair, bring the pieces. All of them, if you can."
+
+image:
+  _type: image
+  src: harbour.webp
+  alt: "The channel outside the harbour under a grey sky"
+  width: 2000
+  height: 1000
+
+address: |-
+  Wattgrund
+  Am Alten Netzboden 3
+  25999 Süderkoog
+phone: "+49 30 23125 014"
+email: "post@wattgrund.example"
+
+hoursTitle: "Shop hours"
+hours:
+  - { days: "Thursday, Friday", time: "12.00 – 17.00" }
+  - { days: "Saturday", time: "10.00 – 15.00" }
+  - { days: "Other days", time: "Ring twice" }
+
+closed:
+  from: "2026-12-23"
+  until: "2027-01-06"
+
+directionsTitle: "How to find us"
+directions: |
+  **By train and bicycle.** The last station is Süderkoog Hafen. Follow the dyke with the water on your left for ten minutes; the bicycle rack was once a boat.
+
+  **By car.** Please park by the lock and walk the last bit. The lane is as wide as a cart, and we have seen people try.
+
+  **On foot across the flats.** Only with a guide, only at low tide, and then we will put the kettle on.

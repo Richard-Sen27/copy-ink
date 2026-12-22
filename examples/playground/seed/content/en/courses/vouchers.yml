@@ -1,0 +1,27 @@
+meta:
+  title: "Gift vouchers"
+  description: "For a course, a bowl or a very good jug."
+
+title: "A voucher, in a cup"
+lede: "It is hard to wrap a weekend. So we put the voucher in a cup, which they may keep."
+
+image:
+  _type: image
+  src: card.webp
+  alt: "Two small cups on a wooden board"
+  width: 1400
+  height: 1000
+
+amountsTitle: "Choose an amount"
+amounts: [50, 95, 150, 240, 390]
+
+terms: |
+  Write to [post@wattgrund.example](mailto:post@wattgrund.example) with the amount and the name you would like on the card. We send it within three working days.
+
+  | | Posted in a cup | By email |
+  | :--- | :--- | :--- |
+  | Ready in | three working days | one day |
+  | Extra cost | 9 euros | none |
+  | Good for | wrapping | the day before |
+
+  Vouchers are valid for **three years** and for everything we do: courses, commissions and whatever is on the shelf. If a course is full, the voucher simply waits.

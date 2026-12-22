@@ -1,0 +1,29 @@
+title: Tableware for the Sand Bar
+summary: Ninety plates and thirty bowls that survive a beach kitchen in August.
+kind: tableware
+techniques:
+  - thrown
+year: 2026
+pieces: 150
+client: Sand Bar, on the long beach
+cover:
+  _type: image
+  src: cover.webp
+  alt: A plate, a bowl and a cup in an oat-coloured glaze
+  width: 1200
+  height: 1500
+gallery:
+  - _type: image
+    src: stack.webp
+    alt: A stack of five plates next to a green jug
+    width: 1200
+    height: 900
+body: |-
+  The kitchen had three wishes: the plates should stack without wobbling, feel warm in the hand, and look good with sand on them.
+
+  We gave them a low rim that keeps the sauce in and a wide foot that keeps the wind out. The glaze is our oatmeal, a little drier than usual, so that nothing slides.
+
+  > They have dropped four so far. That is fewer than we had bet on.
+
+  A second set is in the drying room, for next summer.
+_order: 1

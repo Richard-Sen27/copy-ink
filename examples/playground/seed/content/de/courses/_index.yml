@@ -1,0 +1,25 @@
+meta:
+  title: "Kurse"
+  description: "Wochenend- und Wochenkurse an der Drehscheibe."
+
+title: "Drehen lernen, direkt am Meer"
+lede: "Kleine Gruppen, weicher Ton und niemand, der „Vorsicht“ sagt. Was du machst, nimmst du mit, etwa fünf Wochen später und deutlich härter."
+
+datesTitle: "Termine für Frühling und Sommer"
+dates:
+  - { date: "2027-02-20", name: "Erste Schalen", level: beginner, days: 2, price: 240, full: true }
+  - { date: "2027-03-13", name: "Erste Schalen", level: beginner, days: 2, price: 240, full: false }
+  - { date: "2027-04-10", name: "Henkel, Tüllen und Deckel", level: intermediate, days: 2, price: 260, full: false }
+  - { date: "2027-05-08", name: "Glasuren aus der Marsch", level: all, days: 3, price: 390, full: false }
+  - { date: "2027-06-14", name: "Eine Woche an der Scheibe", level: intermediate, days: 5, price: 690, full: true }
+  - { date: "2027-07-19", name: "Eltern, Kinder und Matsch", level: all, days: 1, price: 95, full: false }
+
+includedTitle: "Inklusive"
+included:
+  - "Ton, Werkzeug und eine eigene Scheibe"
+  - "Beide Brände und eine Glasur nach Wahl"
+  - "Suppe und Brot um eins"
+  - "Eine Schürze für den Tag"
+
+voucherTitle: "Nicht sicher, welcher Termin passt?"
+voucherLink: "Gutschein verschenken"

@@ -1,0 +1,45 @@
+meta:
+  title: "Courses"
+  description: "Weekend and week-long courses at the wheel, for beginners and for people who should know better."
+
+title: "Learn to throw, by the sea"
+lede: "Small groups, soft clay and nobody who says “careful”. You take home what you make, about five weeks later and quite a bit harder."
+
+image:
+  _type: image
+  src: table.webp
+  alt: "A row of unglazed pots made by course guests"
+  width: 1800
+  height: 1000
+
+datesTitle: "Dates for spring and summer"
+languages: [de, en, da]
+
+dates:
+  - { date: "2027-02-20", name: "First bowls", level: beginner, days: 2, price: 240, full: true }
+  - { date: "2027-03-13", name: "First bowls", level: beginner, days: 2, price: 240, full: false }
+  - { date: "2027-04-10", name: "Handles, spouts and lids", level: intermediate, days: 2, price: 260, full: false }
+  - { date: "2027-05-08", name: "Glazes from the marsh", level: all, days: 3, price: 390, full: false }
+  - { date: "2027-06-14", name: "A week at the wheel", level: intermediate, days: 5, price: 690, full: true }
+  - { date: "2027-07-19", name: "Parents, children and mud", level: all, days: 1, price: 95, full: false }
+
+includedTitle: "Included"
+included:
+  - "Clay, tools and a wheel to yourself"
+  - "Both firings, and a glaze of your choice"
+  - "Soup and bread at one o’clock"
+  - "An apron, for the day"
+
+questionsTitle: "Good questions"
+questions:
+  - question: "I have never done this. Will it go wrong?"
+    answer: "Yes, for about two hours. After that it goes less wrong, and by Sunday afternoon everybody has something they want to keep."
+  - question: "Can you post my pieces?"
+    answer: "We can. A parcel within the EU is 12 euros. Something has broken twice in eleven years, and both times we made it again."
+  - question: "Can we book you as a group?"
+    answer: "From six people, on any weekday. Birthdays and teams are welcome. Stag parties have been, once."
+  - question: "Is the workshop accessible?"
+    answer: "The workshop, the wheel room and a toilet are on the ground floor, without steps. Two of the wheels can be used sitting in a wheelchair."
+
+voucherTitle: "Not sure which date suits them?"
+voucherLink: "Give a voucher"

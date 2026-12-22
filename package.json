@@ -77,6 +77,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:app": "npm run build && node scripts/smoke.mjs",
+    "playground": "node examples/playground/scripts/start.mjs",
+    "playground:reset": "node examples/playground/scripts/prepare.mjs --reset",
     "prepublishOnly": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

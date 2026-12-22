@@ -1,0 +1,15 @@
+name: Fenja Lorenzen
+role: Courses and the shop
+photo:
+  _type: image
+  src: portrait.webp
+  alt: Portrait of Fenja Lorenzen
+  width: 800
+  height: 1000
+since: 2026-02-01
+bio: Taught primary school for nine years, so eight adults with wet clay do not frighten her. Answers the phone, usually on the second ring.
+languages:
+  - de
+  - da
+  - en
+_order: 4

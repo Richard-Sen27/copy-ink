@@ -1,0 +1,19 @@
+title: Five cups for one coffee
+summary: The same coffee tastes different in each. We did not believe it either.
+kind: tableware
+techniques:
+  - thrown
+year: 2023
+pieces: 60
+client: The roastery in the old customs house
+cover:
+  _type: image
+  src: cover.webp
+  alt: Five small cups, each in a different glaze
+  width: 1200
+  height: 1500
+body: |-
+  Same volume, five shapes: narrow, wide, straight, bulbous, thick. The roastery uses them for tastings and sells them in sets.
+
+  If you are in a hurry, take the thick one.
+_order: 6

@@ -1,0 +1,30 @@
+nav:
+  links:
+    - { label: Arbeiten, href: /work }
+    - { label: Kurse, href: /courses }
+    - { label: Journal, href: /journal }
+    - { label: Über uns, href: /about }
+    - { label: Kontakt, href: /contact }
+
+notice:
+  text: "Der Laden ist vom 23. Dezember bis 6. Januar geschlossen. Ab dem 7. verschicken wir wieder."
+
+footer:
+  note: |-
+    Steinzeug, gedreht und gebrannt im alten Netzboden am Hafen.
+    Wenn Licht brennt, ist die Tür offen.
+  columns:
+    - title: Werkstatt
+      links:
+        - { label: Über uns, href: /about }
+        - { label: Das Team, href: /about/team }
+        - { label: Journal, href: /journal }
+    - title: Vorbeikommen
+      links:
+        - { label: Kurse, href: /courses }
+        - { label: Gutscheine, href: /courses/vouchers }
+        - { label: Zeiten und Anfahrt, href: /contact }
+
+_locked:
+  - legalLine
+legalLine: "© 2005–2026 Wattgrund Keramik, Imke Harrsen e. K. Alle Preise inklusive Mehrwertsteuer."

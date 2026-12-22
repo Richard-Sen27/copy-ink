@@ -1,0 +1,34 @@
+companyName: Wattgrund
+
+nav:
+  links:
+    - { label: Work, href: /work }
+    - { label: Courses, href: /courses }
+    - { label: Journal, href: /journal }
+    - { label: About, href: /about }
+    - { label: Contact, href: /contact }
+
+notice:
+  show: true
+  text: "The shop is closed from 23 December to 6 January. Orders resume on the 7th."
+
+footer:
+  note: |-
+    Stoneware, thrown and fired in the old net loft on the harbour.
+    The door is open when the light is on.
+  columns:
+    - title: Workshop
+      links:
+        - { label: About us, href: /about }
+        - { label: The team, href: /about/team }
+        - { label: Journal, href: /journal }
+    - title: Come by
+      links:
+        - { label: Courses, href: /courses }
+        - { label: Gift vouchers, href: /courses/vouchers }
+        - { label: Hours and directions, href: /contact }
+
+# Checked by the tax adviser. The client reads it but cannot change it.
+_locked:
+  - legalLine
+legalLine: "© 2005–2026 Wattgrund Keramik, Imke Harrsen e. K. All prices include VAT."

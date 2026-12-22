@@ -1,0 +1,14 @@
+meta:
+  title: "Kontakt und Öffnungszeiten"
+  description: "Wo wir sind, wann die Tür offen ist und wie man uns erreicht."
+
+title: "Die Tür mit der Glocke"
+lede: "Vorbeikommen, anrufen oder schreiben. Für Reparaturen bitte die Scherben mitbringen. Wenn möglich alle."
+
+hoursTitle: "Öffnungszeiten"
+hours:
+  - { days: "Donnerstag, Freitag", time: "12.00 – 17.00" }
+  - { days: "Samstag", time: "10.00 – 15.00" }
+  - { days: "An anderen Tagen", time: "Zweimal klingeln" }
+
+directionsTitle: "So findet man uns"

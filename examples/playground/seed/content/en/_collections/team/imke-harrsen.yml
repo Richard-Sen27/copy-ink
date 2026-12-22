@@ -1,0 +1,15 @@
+name: Imke Harrsen
+role: Founder, throws the large pieces
+photo:
+  _type: image
+  src: portrait.webp
+  alt: Portrait of Imke Harrsen
+  width: 800
+  height: 1000
+since: 2005-11-01
+bio: Trained as a boatbuilder and changed her mind in the last year. Can centre twelve kilos of clay and cannot find her glasses, which she is wearing.
+languages:
+  - de
+  - en
+  - da
+_order: 1

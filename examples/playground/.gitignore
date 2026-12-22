@@ -1,0 +1,9 @@
+# Yours to edit. `npm run playground:reset` copies it from seed/ again.
+/content/
+/public/content/
+
+.next/
+node_modules/
+.copy-ink/
+*.tsbuildinfo
+next-env.d.ts

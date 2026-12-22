@@ -1,0 +1,17 @@
+meta:
+  title: "Work"
+  description: "Tableware, lamps and one-off pieces made on commission."
+
+title: "Things people asked us for"
+lede: "Half of what we make is on our own shelf. The other half begins with a phone call. These are some of the calls we were glad to take."
+
+commission:
+  title: "Would you like something made?"
+  text: |
+    Tell us what it is for, how many you need and when. We answer within a week with a sketch and a price.
+
+    1. **Sketch and test pieces.** You get two or three to use at home.
+    2. **You choose.** Or you send us back to the wheel.
+    3. **We make it.** Usually in eight to twelve weeks.
+  priceFrom: 450
+  cta: "Write to us"

@@ -1,0 +1,45 @@
+meta:
+  title: "About the workshop"
+  description: "How a net loft became a pottery, and what we stick to."
+
+title: "A net loft with a kiln in it"
+lede: "Four people, four wheels and a long room that still smells faintly of tar. This is where everything we sell is made."
+
+flatsImage:
+  _type: image
+  src: flats.webp
+  alt: "The tidal flats at low water, just after sunrise"
+  width: 2000
+  height: 1000
+
+benchImage:
+  _type: image
+  src: bench.webp
+  alt: "Unglazed pots on the workbench by the window"
+  width: 1200
+  height: 1400
+
+story: |
+  Imke Harrsen came to Süderkoog in 2005 for one winter, with a borrowed wheel and a van that did not like the cold. She rented a garage, sold bowls at the Saturday market, and stayed.
+
+  The garage flooded twice. After the second time, the harbour offered her a corner of the net loft, which nobody had used since the last big boats left. The corner became the room, and in 2021 the room became the whole building.
+
+  > We did not choose the place for the light. But we would not leave because of it.
+
+  ### What the place does to the pots
+
+  The clay comes from inland; the character comes from here. Ash from the smokehouse, salt, and the dark marsh clay that gets stuck to your boots all end up in our glazes. That is why two bowls from the same kiln are related, but never twins.
+
+timeline:
+  - { year: 2005, title: "One winter in a garage", text: "A borrowed wheel, an electric kiln the size of a washing machine, and the first forty bowls." }
+  - { year: 2009, title: "The first large kiln", text: "Built by hand from second-hand bricks. It leans a little, and so do some of the early plates." }
+  - { year: 2014, title: "Courses begin", text: "Three friends asked whether they could have a go. There are eight wheels for guests now." }
+  - { year: 2021, title: "Into the net loft", text: "Thirty metres long, eleven high, and enough wall for all the drying boards we could build." }
+  - { year: 2026, title: "Four of us", text: "Fenja joined to run the courses, and we finally know who is on the rota." }
+
+principlesTitle: "What we stick to"
+principles:
+  - "If we would not use it ourselves, it does not leave the building."
+  - "We make forty of something, not four thousand."
+  - "Nothing is thrown away before it has been fired. After that, it is for the garden."
+  - "Repairs are free for as long as we are here."

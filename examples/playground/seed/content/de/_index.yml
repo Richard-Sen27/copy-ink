@@ -1,0 +1,48 @@
+meta:
+  title: "Wattgrund – Steinzeug vom Rand der Gezeiten"
+  description: "Eine kleine Töpferei im alten Netzboden an der Nordsee. Geschirr, Auftragsarbeiten und Kurse an der Scheibe."
+
+hero:
+  eyebrow: "Töpferei in Süderkoog, seit 2005"
+  title: "Steinzeug vom Rand der Gezeiten"
+  text: "Wir drehen Schalen, Krüge und Teller für jeden Tag und glasieren sie mit dem, was die Küste vor die Tür legt: Asche, Salz und Marschenton."
+  cta: "Arbeiten ansehen"
+
+intro:
+  title: "Langsam gemacht, für Dinge, die täglich passieren"
+  text: |
+    Eine Tasse hat man öfter in der Hand, als man denkt. Deshalb verbringen wir viel Zeit mit Henkel, Rand und Gewicht und sehr wenig mit Verzierung.
+
+    Alles entsteht auf **vier Scheiben**, trocknet auf den Brettern darüber und wird in *einem Ofen* am Ende des Raums gebrannt. Wer wissen will, wer seine Schale gemacht hat, [fragt uns](/de/contact) einfach.
+
+facts:
+  - { value: 21, label: "Winter im selben Haus, mehr oder weniger" }
+  - { value: 1250, unit: "°C", label: "an der heißesten Stelle des Brands" }
+  - { value: 6, unit: "Wochen", label: "vom Klumpen Ton bis auf den Tisch" }
+
+process:
+  title: "Wie eine Schale entsteht"
+  steps:
+    - title: "Drehen"
+      text: "Zehn Sekunden zum Zentrieren, drei Züge für die Wand und die Vernunft, dann aufzuhören."
+      image: { _type: image, src: process-clay.webp, alt: "Ein frisch gedrehter Zylinder", width: 900, height: 1100 }
+    - title: "Trocknen"
+      text: "Zwei Wochen auf den Brettern. Der Westwind hilft, hat aber nichts zu sagen."
+      image: { _type: image, src: process-dry.webp, alt: "Ungebrannte Schalen und Becher auf Brettern", width: 900, height: 1100 }
+    - title: "Glasieren"
+      text: "Von Hand getaucht, etwa drei Sekunden lang. Man sieht, wo die Finger waren."
+      image: { _type: image, src: process-glaze.webp, alt: "Eine Vase, halb in grüne Glasur getaucht", width: 900, height: 1100 }
+    - title: "Brennen"
+      text: "Elf Stunden hinauf, vier Tage hinunter, und nachts sitzt immer jemand daneben."
+      image: { _type: image, src: process-fire.webp, alt: "Gefäße im Schein des Ofens", width: 900, height: 1100 }
+
+work:
+  title: "Neue Arbeiten"
+
+journal:
+  title: "Aus dem Journal"
+
+visit:
+  title: "Kommt vorbei und macht euch schmutzig"
+  text: "Acht Scheiben, zwei Lehrerinnen und um eins gibt es Suppe. Unsere Wochenendkurse sind für alle, die noch nie Ton angefasst haben, und für die, die nicht mehr davon loskommen."
+  cta: "Kurstermine ansehen"

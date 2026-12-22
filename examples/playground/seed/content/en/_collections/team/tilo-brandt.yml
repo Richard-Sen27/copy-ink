@@ -1,0 +1,14 @@
+name: Tilo Brandt
+role: Kiln and repairs
+photo:
+  _type: image
+  src: portrait.webp
+  alt: Portrait of Tilo Brandt
+  width: 800
+  height: 1000
+since: 2012-03-15
+bio: Came to fix the chimney and is still here. Keeps the kiln log, knows every brick by its first name and makes the best soup of the four.
+languages:
+  - de
+  - en
+_order: 2

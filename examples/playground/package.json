@@ -1,0 +1,14 @@
+{
+  "name": "copy-ink-playground",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A bilingual pottery website for trying out copy-ink. Next, React and TypeScript come from the repository root.",
+  "scripts": {
+    "dev": "node scripts/start.mjs",
+    "reset": "node scripts/prepare.mjs --reset",
+    "prepare:site": "node scripts/prepare.mjs",
+    "build": "node scripts/prepare.mjs && node ../../node_modules/next/dist/bin/next build",
+    "check": "node ../../dist/cli/bin.js check",
+    "doctor": "node ../../dist/cli/bin.js doctor"
+  }
+}

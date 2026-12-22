@@ -1,0 +1,70 @@
+meta:
+  title: "Wattgrund – stoneware from the edge of the tide"
+  description: "A small pottery in an old net loft on the North Sea coast. Tableware, commissions and courses at the wheel."
+
+hero:
+  eyebrow: "Pottery in Süderkoog, since 2005"
+  title: "Stoneware from the edge of the tide"
+  text: "We throw bowls, jugs and plates for everyday tables, and glaze them with what the coast leaves at the door: ash, salt and marsh clay."
+  cta: "See our work"
+  image:
+    _type: image
+    src: hero.webp
+    alt: "A white moon jar with dried grasses, a green bottle, a jug, a bowl and a cup in the morning light"
+    width: 1500
+    height: 1800
+
+intro:
+  title: "Made slowly, for things that happen every day"
+  text: |
+    A cup is in your hand more often than your phone would like to admit. So we spend a long time on the handle, the rim and the weight, and very little on decoration.
+
+    Everything is thrown on **four wheels**, dried on the boards above them, and fired in *one kiln* at the end of the room. If you want to know who made your bowl, [ask us](/contact). We usually remember.
+  image:
+    _type: image
+    src: studio.webp
+    alt: "Boards full of jugs, mugs and bottles along the wall of the workshop"
+    width: 1800
+    height: 1100
+
+facts:
+  - { value: 21, label: "winters in the same building, more or less" }
+  - { value: 1250, unit: "°C", label: "at the hottest point of the firing" }
+  - { value: 6, unit: "weeks", label: "from a lump of clay to your table" }
+
+process:
+  title: "How a bowl gets here"
+  steps:
+    - title: "Throwing"
+      text: "Ten seconds to centre, three pulls for the wall, and the good sense to stop there."
+      image: { _type: image, src: process-clay.webp, alt: "A freshly thrown cylinder of clay", width: 900, height: 1100 }
+    - title: "Drying"
+      text: "Two weeks on the boards. The west wind helps, but it may not be in charge."
+      image: { _type: image, src: process-dry.webp, alt: "Unfired bowls and mugs drying on boards", width: 900, height: 1100 }
+    - title: "Glazing"
+      text: "Dipped by hand, for about three seconds. You can see where the fingers were."
+      image: { _type: image, src: process-glaze.webp, alt: "A vase, half dipped in green glaze", width: 900, height: 1100 }
+    - title: "Firing"
+      text: "Eleven hours up and four days down, with somebody sitting next to it all night."
+      image: { _type: image, src: process-fire.webp, alt: "Pots in the glow of the kiln", width: 900, height: 1100 }
+
+work:
+  title: "Recent work"
+
+quote:
+  text: "My grandmother had one bowl that everyone fought over. I have been trying to make that bowl ever since."
+  source: "Imke Harrsen, founder"
+
+journal:
+  title: "From the journal"
+
+visit:
+  title: "Come and get your hands dirty"
+  text: "Eight wheels, two teachers and soup at one. Our weekend courses are for people who have never touched clay, and for those who cannot leave it alone."
+  cta: "See course dates"
+
+stockists:
+  - "The shop at the workshop, Süderkoog"
+  - "Sand Bar, on the long beach"
+  - "The bookshop by the lighthouse"
+  - "Saturday market, every second week"

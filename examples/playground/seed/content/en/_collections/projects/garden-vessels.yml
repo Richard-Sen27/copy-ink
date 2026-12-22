@@ -1,0 +1,19 @@
+title: Vessels for a windy garden
+summary: Tall pots that stay upright when the rest of the garden does not.
+kind: vessels
+techniques:
+  - built
+year: 2024
+pieces: 9
+client: A private garden behind the dyke
+cover:
+  _type: image
+  src: cover.webp
+  alt: A tall raw clay vase with grasses and a dark round vessel
+  width: 1200
+  height: 1500
+body: |-
+  Nine vessels, the tallest at 1.10 metres, built from coils and left unglazed so that they can go green on the north side.
+
+  They are frost-proof, which we know because the first two have been standing behind the workshop since 2019.
+_order: 5
