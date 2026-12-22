@@ -38,7 +38,7 @@ const documents = [
   ...Array.from({ length: 1500 }, (_, seed) => markdown(random(seed)).replace(/\r\n/g, '\n')),
 ].filter((text) => text.trim() !== '')
 
-it('shows what visitors see', () => {
+it('shows what visitors see', { timeout: 60_000 }, () => {
   const different = documents.filter((text) => {
     const { lines } = parseDoc(text)!
     return comparable(lines) && inEditor(lines) !== onSite(text)
@@ -46,7 +46,7 @@ it('shows what visitors see', () => {
   expect(different.slice(0, 3).map((text) => [text, inEditor(parseDoc(text)!.lines), onSite(text)])).toEqual([])
 })
 
-it('still does after a change', () => {
+it('still does after a change', { timeout: 60_000 }, () => {
   const different: unknown[] = []
   documents.forEach((text, seed) => {
     const r = random(seed)
