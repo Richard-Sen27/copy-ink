@@ -1,9 +1,10 @@
 'use client'
 
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { MountedEditor } from '../editor/index.js'
 import type { EditorBootConfig } from '../editor/types.js'
+import { isAdminOpen, subscribeAdmin } from './admin-marker.js'
 
 /**
  * The only client component a visitor could ever reach — and it is rendered
@@ -17,11 +18,15 @@ export default function CopyInkEditorLoader({ boot }: { boot: EditorBootConfig }
   const latest = useRef({ boot, pathname })
   latest.current = { boot, pathname }
 
+  // The admin page has the studio, with a session of its own.
+  const admin = useSyncExternalStore(subscribeAdmin, isAdminOpen, () => true)
+
   // Refreshing the page sends the same config as a new object. Starting over
   // for that would close whatever the client has open.
   const identity = JSON.stringify([boot.apiPath, boot.user.login])
 
   useEffect(() => {
+    if (admin) return
     let cancelled = false
 
     void import('../editor/index.js').then(({ mountEditor }) => {
@@ -34,7 +39,7 @@ export default function CopyInkEditorLoader({ boot }: { boot: EditorBootConfig }
       editor.current?.()
       editor.current = null
     }
-  }, [identity, router])
+  }, [identity, router, admin])
 
   useEffect(() => editor.current?.setPathname(pathname), [pathname])
 
