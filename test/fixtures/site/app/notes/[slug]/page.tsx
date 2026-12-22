@@ -1,10 +1,18 @@
 import { Copy } from 'copy-ink'
-import { getSlugs } from 'copy-ink/server'
+import { getItem, getSlugs } from 'copy-ink/server'
 
 // A dynamic route naming the collection, so `copy-ink types` has an item route
 // to derive for the editor's Content panel.
 export async function generateStaticParams() {
   return (await getSlugs('notes')).map((slug) => ({ slug }))
+}
+
+// Compiles only if the generated types were loaded: without them `title` is
+// `unknown`, and the build's type check says so.
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const note = await getItem('notes', (await params).slug)
+  const title: string = note?.data.title ?? 'Unpublished'
+  return { title }
 }
 
 export default async function NotePage({ params }: { params: Promise<{ slug: string }> }) {

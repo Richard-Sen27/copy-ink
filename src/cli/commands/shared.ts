@@ -2,6 +2,9 @@ import type { CliContext } from '../context.js'
 import type { Issue } from '../../core/errors.js'
 import type { ContentFs } from '../../core/fs.js'
 
+/** Where Next 16 and later look for the same thing under its new name. */
+export const PROXY_FILES = ['proxy.ts', 'proxy.js', 'src/proxy.ts', 'src/proxy.js']
+
 /** Where Next looks for middleware, in the order `doctor` and `init` prefer. */
 export const MIDDLEWARE_FILES = [
   'middleware.ts',

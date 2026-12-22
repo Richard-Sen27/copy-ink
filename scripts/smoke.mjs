@@ -76,6 +76,24 @@ if (!note.includes('<strong>markdown</strong>')) {
   fail('the note page did not render its Markdown')
 }
 
+if (!note.includes('<title>First note</title>')) {
+  fail('the note page did not take its title from the item')
+}
+
+if (existsSync(join(pages, 'notes/unpublished.html'))) {
+  fail('a draft was prerendered')
+}
+
+// The build fails on a type error, but only for files its tsconfig reaches.
+const typeFiles = execFileSync(
+  process.execPath,
+  [join(root, 'node_modules/typescript/bin/tsc'), '-p', site, '--noEmit', '--listFilesOnly'],
+  { encoding: 'utf8' },
+)
+if (!typeFiles.includes('.copy-ink/copy-ink-env.d.ts')) {
+  fail('tsconfig does not load the generated types')
+}
+
 console.log(
   `\nsmoke: ok — ${editorChunks.length} editor chunk(s) built, 0 referenced by a visitor page`,
 )

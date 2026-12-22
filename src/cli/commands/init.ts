@@ -1,6 +1,7 @@
 import { issue, type Issue } from '../../core/errors.js'
 import { detectAppDir } from '../../manifest/routes.js'
 import { CONFIG_FILENAMES } from '../context.js'
+import { nextMajor, usesProxy } from '../next-version.js'
 import {
   addGitignoreEntry,
   addTsconfigInclude,
@@ -11,10 +12,12 @@ import {
   renderMiddleware,
   renderRouteHandler,
   renderSetup,
+  TSCONFIG_INCLUDE,
+  tsconfigStatus,
   wireRootLayout,
 } from '../scaffold.js'
 import type { CommandResult, ProjectContext, StandaloneCommand } from './shared.js'
-import { exitCodeFor, MIDDLEWARE_FILES } from './shared.js'
+import { exitCodeFor, MIDDLEWARE_FILES, PROXY_FILES } from './shared.js'
 
 const LAYOUT_FILES = ['layout.tsx', 'layout.jsx', 'layout.js']
 const REPO_SLUG = /^[\w.-]+\/[\w.-]+$/
@@ -26,6 +29,12 @@ function stop(problem: Issue): CommandResult {
 /** `app` -> `../`, `src/app` -> `../../`. */
 function upTo(dir: string): string {
   return '../'.repeat(dir.split('/').length)
+}
+
+/** `contentDir` as written in a config this cannot import yet. */
+function configuredContentDir(source: string): string {
+  const value = /\bcontentDir\s*:\s*['"`]([^'"`$]+)['"`]/.exec(source)?.[1] ?? 'content'
+  return value.replace(/^\.?\/+|\/+$/g, '') || 'content'
 }
 
 /**
@@ -101,6 +110,7 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
 
   const packageSource = read('package.json')
   let dependencies: Record<string, string> = {}
+  let packageReadable = true
 
   try {
     const parsed = JSON.parse(packageSource) as {
@@ -109,6 +119,7 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
     }
     dependencies = { ...parsed.devDependencies, ...parsed.dependencies }
   } catch {
+    packageReadable = false
     issues.push(
       issue('warning', 'package-unreadable', 'package.json could not be parsed.', {
         file: 'package.json',
@@ -117,7 +128,7 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
     )
   }
 
-  if (!dependencies['copy-ink']) {
+  if (packageReadable && !dependencies['copy-ink']) {
     issues.push(
       issue('warning', 'not-installed', 'copy-ink is not a dependency of this project.', {
         file: 'package.json',
@@ -126,7 +137,7 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
     )
   }
 
-  if (!dependencies.next) {
+  if (packageReadable && !dependencies.next) {
     issues.push(
       issue('warning', 'next-missing', 'next is not a dependency of this project.', {
         file: 'package.json',
@@ -154,24 +165,35 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
 
   create(setupFile, renderSetup(typescript ? './copy-ink.config' : './copy-ink.config.mjs'))
 
-  const existingMiddleware = firstExisting(MIDDLEWARE_FILES)
+  // Either name counts as existing: Next refuses to build a project with both.
+  const proxy = usesProxy(nextMajor(ctx.root, ctx.fs))
+  const existingMiddleware = firstExisting([...PROXY_FILES, ...MIDDLEWARE_FILES])
 
   if (!existingMiddleware) {
-    create(`${appDir === 'src/app' ? 'src/' : ''}middleware.${script}`, renderMiddleware())
+    create(
+      `${appDir === 'src/app' ? 'src/' : ''}${proxy ? 'proxy' : 'middleware'}.${script}`,
+      renderMiddleware(proxy),
+    )
   } else if (read(existingMiddleware).includes('copy-ink')) {
     lines.push(`Kept ${existingMiddleware} — already uses copy-ink's middleware`)
   } else {
     issues.push(
       issue('warning', 'middleware-not-wired', `${existingMiddleware} was left alone.`, {
         file: existingMiddleware,
-        hint: "copy-ink resolves the current route from a header its middleware sets. Compose yours with createCopyInkMiddleware({ before }).",
+        hint: "copy-ink resolves the current route from a header its middleware sets. Compose yours with createCopyInkMiddleware({ before }), or createCopyInkProxy in a proxy file.",
       }),
     )
   }
 
   create(`${routeDir}/route.${script}`, renderRouteHandler(`${upTo(routeDir)}copy-ink.setup`))
   create(`${appDir}/admin/page.${component}`, renderAdminPage())
-  create('content/_index.yml', renderIndexContent())
+
+  // The one file here that becomes the client's. Any content at all means the
+  // project has its own idea of what goes where, and a sample would at best be
+  // noise and at worst a second file for the same page — `--force` or not.
+  const contentDir = existingConfig ? configuredContentDir(read(existingConfig)) : 'content'
+  if (ctx.fs.readdir(at(contentDir)).length > 0) lines.push(`Kept ${contentDir}/ — already has content`)
+  else create(`${contentDir}/_index.yml`, renderIndexContent())
 
   const layout = firstExisting(LAYOUT_FILES.map((file) => `${appDir}/${file}`))
   const layoutSetup = `${upTo(appDir)}copy-ink.setup`
@@ -204,18 +226,20 @@ export const init: StandaloneCommand = async (ctx, args): Promise<CommandResult>
     const tsconfig = read('tsconfig.json')
     const next = addTsconfigInclude(tsconfig)
 
-    if (next) rewrite('tsconfig.json', next, 'includes .copy-ink')
-    else if (!tsconfig.includes('.copy-ink')) {
+    if (next) rewrite('tsconfig.json', next, `includes ${TSCONFIG_INCLUDE}`)
+    else if (tsconfigStatus(tsconfig) !== 'included') {
       issues.push(
-        issue('warning', 'tsconfig-include', 'tsconfig.json has no "include" to add .copy-ink to.', {
+        issue('warning', 'tsconfig-include', 'tsconfig.json has no "include" to add the generated types to.', {
           file: 'tsconfig.json',
-          hint: 'Add ".copy-ink" to "include" so the generated field types are picked up.',
+          hint: `Add "${TSCONFIG_INCLUDE}" to "include" so they are picked up.`,
         }),
       )
     }
   }
 
-  rewrite('package.json', addTypesScripts(packageSource), 'runs copy-ink types before dev and build')
+  if (packageReadable) {
+    rewrite('package.json', addTypesScripts(packageSource), 'runs copy-ink types before dev and build')
+  }
 
   if (exists('.gitignore')) {
     rewrite('.gitignore', addGitignoreEntry(read('.gitignore')), 'ignores .copy-ink/')

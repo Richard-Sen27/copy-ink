@@ -47,8 +47,8 @@ export default setupCopyInk(config)
 `
 }
 
-export function renderMiddleware(): string {
-  return `export { copyInkMiddleware as middleware } from 'copy-ink/middleware'
+export function renderMiddleware(proxy: boolean): string {
+  return `export { ${proxy ? 'copyInkProxy as proxy' : 'copyInkMiddleware as middleware'} } from 'copy-ink/middleware'
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
@@ -131,26 +131,54 @@ export function wireRootLayout(source: string, setupSpecifier: string): LayoutWi
 }
 
 /**
- * Adds `.copy-ink` to tsconfig's `include`, in place, so a hand-written comment
- * or key order survives — which rewriting the JSON would not manage.
+ * What `include` has to say. A bare `".copy-ink"` looks right and matches
+ * nothing: TypeScript expands a directory to a glob that skips dot-folders.
  */
-export function addTsconfigInclude(source: string): string | null {
-  if (source.includes('.copy-ink')) return null
+export const TSCONFIG_INCLUDE = '.copy-ink/*.d.ts'
 
+const BARE_INCLUDE = /"(?:\.\/)?\.copy-ink\/?"/
+
+/** The `include` array's text, or null when tsconfig has none. */
+function includeBody(source: string): { readonly at: number; readonly text: string } | null {
   const match = /"include"\s*:\s*\[/.exec(source)
   if (!match) return null
 
   const at = match.index + match[0].length
-  const rest = source.slice(at)
-  const spacing = /^[ \t\r\n]*/.exec(rest)?.[0] ?? ''
+  const end = source.indexOf(']', at)
+  return { at, text: source.slice(at, end === -1 ? source.length : end) }
+}
 
-  const insertion = rest.trimStart().startsWith(']')
-    ? `${spacing.includes('\n') ? spacing : ''}".copy-ink"`
-    : spacing.includes('\n')
-      ? `${spacing}".copy-ink",`
-      : '".copy-ink", '
+/** How tsconfig treats the generated types. `bare` is listed but never loaded. */
+export function tsconfigStatus(source: string): 'included' | 'bare' | 'missing' {
+  const text = includeBody(source)?.text ?? ''
+  const rest = text.replace(BARE_INCLUDE, '')
+  if (rest.includes('.copy-ink')) return 'included'
+  return rest === text ? 'missing' : 'bare'
+}
 
-  return `${source.slice(0, at)}${insertion}${rest}`
+/**
+ * Adds the generated types to tsconfig's `include`, in place, so a hand-written
+ * comment or key order survives — which rewriting the JSON would not manage.
+ */
+export function addTsconfigInclude(source: string): string | null {
+  const body = includeBody(source)
+  const status = tsconfigStatus(source)
+  if (!body || status === 'included') return null
+
+  const { at, text } = body
+  if (status === 'bare') {
+    return `${source.slice(0, at)}${text.replace(BARE_INCLUDE, `"${TSCONFIG_INCLUDE}"`)}${source.slice(at + text.length)}`
+  }
+
+  const spacing = /^[ \t\r\n]*/.exec(text)?.[0] ?? ''
+  const insertion =
+    text.trim() === ''
+      ? `${spacing.includes('\n') ? spacing : ''}"${TSCONFIG_INCLUDE}"`
+      : spacing.includes('\n')
+        ? `${spacing}"${TSCONFIG_INCLUDE}",`
+        : `"${TSCONFIG_INCLUDE}", `
+
+  return `${source.slice(0, at)}${insertion}${source.slice(at)}`
 }
 
 /**

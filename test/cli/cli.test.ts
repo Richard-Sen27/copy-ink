@@ -14,11 +14,13 @@ import type { ProjectContext } from '../../src/cli/commands/shared.js'
 import type { CliContext } from '../../src/cli/context.js'
 import { findConfigFile } from '../../src/cli/context.js'
 import { helpText, parseArgs, run } from '../../src/cli/index.js'
+import { parseEnv, readProjectEnv } from '../../src/cli/env-files.js'
 import { formatIssues, summarise, useColour } from '../../src/cli/report.js'
 import {
   addGitignoreEntry,
   addTsconfigInclude,
   addTypesScripts,
+  tsconfigStatus,
   wireRootLayout,
 } from '../../src/cli/scaffold.js'
 import { baseConfig, defaultFiles } from '../helpers/runtime.js'
@@ -196,6 +198,29 @@ describe('check', () => {
   })
 })
 
+describe('check on broken and undeclared content', () => {
+  it('names every unreadable file instead of passing or stopping at the first', async () => {
+    const ctx = makeContext({
+      'site/content/contact.yml': 'heroTitle: "unclosed\n',
+      'site/content/_collections/posts/second.yml': 'title: "unclosed\n',
+    })
+    const result = await check(ctx, withFlags('no-dead-keys'))
+    const files = result.issues.filter((entry) => entry.code === 'yaml-invalid').map((entry) => entry.file)
+
+    expect(files).toEqual(['content/contact.yml', 'content/_collections/posts/second.yml'])
+    expect(result.exitCode).toBe(1)
+  })
+
+  it('warns about an image host the config does not allow', async () => {
+    const result = await check(makeContext(), withFlags('no-dead-keys'))
+    const hosts = result.issues.filter((entry) => entry.code === 'image-host')
+
+    expect(hosts).toHaveLength(1)
+    expect(hosts[0]).toMatchObject({ severity: 'warning', file: 'content/about/_index.yml' })
+    expect(hosts[0]?.message).toContain('evil.example.org')
+  })
+})
+
 describe('i18n', () => {
   it('reports parity gaps without failing when the default locale has the key', async () => {
     const result = await i18n(makeContext(), noArgs)
@@ -284,7 +309,43 @@ describe('prune', () => {
   })
 })
 
+describe('prune keeps what it cannot rule out', () => {
+  const image = { 'site/public/content/about/used.png': 'binary' }
+
+  it.each([
+    ['an image node', { 'site/content/contact.yml': 'img:\n  _type: image\n  src: /content/about/used.png\n' }],
+    ['Markdown', { 'site/content/contact.yml': 'body: "See [this](/content/about/used.png)."\n' }],
+    ['a component', { 'site/app/logo.tsx': 'export default () => <img src="/content/about/used.png" />\n' }],
+    ['a collection the config forgot', { 'site/content/_collections/old/a.yml': 'x: /content/about/used.png\n' }],
+  ])('counts an absolute path in %s', (_where, files) => {
+    expect(findOrphans(makeContext({ ...image, ...files }))).toEqual([])
+  })
+
+  it('refuses to delete anything while a content file is unreadable', async () => {
+    const ctx = makeContext({ 'site/content/about/_index.yml': 'aboutImg: "unclosed\n' })
+    const result = await prune(ctx, withFlags('delete'))
+
+    expect(result.exitCode).toBe(1)
+    expect(result.issues[0]?.code).toBe('yaml-invalid')
+    expect(ctx.fs.exists('site/public/content/about/hero.png')).toBe(true)
+  })
+})
+
 describe('migrate --locale-folders', () => {
+  it('points absolute image paths at where the images went, leaving the rest as written', async () => {
+    const ctx = makeContext({
+      'site/content/contact.yml':
+        "# keep me\nimg:   '/content/about/hero.png'\nother: https://x.test/content/about/hero.png\nnear: /content/about-us/a.png\n",
+      'site/app/logo.tsx': 'export default () => <img src="/content/about/hero.png" />\n',
+    })
+    const result = await migrate(ctx, withFlags('locale-folders'))
+
+    expect(ctx.fs.readFile('site/content/en/contact.yml')).toBe(
+      "# keep me\nimg:   '/content/en/about/hero.png'\nother: https://x.test/content/about/hero.png\nnear: /content/about-us/a.png\n",
+    )
+    expect(result.issues).toMatchObject([{ code: 'image-path-in-code', file: 'app/logo.tsx' }])
+  })
+
   it('plans a pure file move, leaving other locales alone', () => {
     const moves = planLocaleFolders(makeContext())
 
@@ -367,20 +428,29 @@ describe('scaffold edits', () => {
 
   it('adds .copy-ink to tsconfig include in place', () => {
     expect(addTsconfigInclude('{\n  "include": [\n    "next-env.d.ts"\n  ]\n}\n')).toBe(
-      '{\n  "include": [\n    ".copy-ink",\n    "next-env.d.ts"\n  ]\n}\n',
+      '{\n  "include": [\n    ".copy-ink/*.d.ts",\n    "next-env.d.ts"\n  ]\n}\n',
     )
-    expect(addTsconfigInclude('{ "include": ["a"] }')).toBe('{ "include": [".copy-ink", "a"] }')
+    expect(addTsconfigInclude('{ "include": ["a"] }')).toBe('{ "include": [".copy-ink/*.d.ts", "a"] }')
   })
 
   it('leaves a tsconfig with no include, or one already listing it, alone', () => {
-    expect(addTsconfigInclude('{ "include": [".copy-ink"] }')).toBeNull()
+    expect(addTsconfigInclude('{ "include": [".copy-ink/*.d.ts"] }')).toBeNull()
     expect(addTsconfigInclude('{ "compilerOptions": {} }')).toBeNull()
+  })
+
+  it('repairs a bare .copy-ink, which TypeScript expands to nothing', () => {
+    expect(addTsconfigInclude('{ "include": ["a", ".copy-ink"], "exclude": [".copy-ink"] }')).toBe(
+      '{ "include": ["a", ".copy-ink/*.d.ts"], "exclude": [".copy-ink"] }',
+    )
+    expect(tsconfigStatus('{ "include": [".copy-ink"] }')).toBe('bare')
+    expect(tsconfigStatus('{ "include": [".copy-ink/**/*"] }')).toBe('included')
+    expect(tsconfigStatus('{ "exclude": [".copy-ink"] }')).toBe('missing')
   })
 
   it('never leaves a trailing comma in an empty include', () => {
     const updated = addTsconfigInclude('{ "include": [] }')
 
-    expect(updated).toBe('{ "include": [".copy-ink"] }')
+    expect(updated).toBe('{ "include": [".copy-ink/*.d.ts"] }')
     expect(() => JSON.parse(updated!)).not.toThrow()
   })
 
@@ -405,7 +475,7 @@ describe('init', () => {
   const scaffolded = [
     'site/copy-ink.config.ts',
     'site/copy-ink.setup.ts',
-    'site/middleware.ts',
+    'site/proxy.ts',
     'site/app/api/copy-ink/[...copyInk]/route.ts',
     'site/app/admin/page.tsx',
     'site/content/_index.yml',
@@ -441,7 +511,7 @@ describe('init', () => {
     const ctx = makeProject({ 'site/.gitignore': 'node_modules\n' })
     await init(ctx, noArgs)
 
-    expect(ctx.fs.readFile('site/tsconfig.json')).toContain('".copy-ink"')
+    expect(ctx.fs.readFile('site/tsconfig.json')).toContain('".copy-ink/*.d.ts"')
     expect(JSON.parse(ctx.fs.readFile('site/package.json')).scripts.predev).toBe('copy-ink types')
     expect(ctx.fs.readFile('site/.gitignore')).toContain('.copy-ink/')
   })
@@ -484,7 +554,7 @@ describe('init', () => {
 
     await init({ root: 'site', fs }, noArgs)
 
-    expect(fs.exists('site/src/middleware.ts')).toBe(true)
+    expect(fs.exists('site/src/proxy.ts')).toBe(true)
     expect(fs.readFile('site/src/app/layout.tsx')).toContain("import '../../copy-ink.setup'")
   })
 
@@ -495,6 +565,47 @@ describe('init', () => {
     expect(fs.exists('site/copy-ink.config.mjs')).toBe(true)
     expect(fs.readFile('site/copy-ink.setup.js')).toContain("from './copy-ink.config.mjs'")
     expect(fs.exists('site/app/admin/page.jsx')).toBe(true)
+  })
+
+  it('writes middleware.ts for a Next that does not know proxy.ts', async () => {
+    const ctx = makeProject({ 'site/node_modules/next/package.json': '{ "version": "15.4.1" }' })
+    await init(ctx, noArgs)
+
+    // The installed version wins over the ^16 in package.json.
+    expect(ctx.fs.exists('site/proxy.ts')).toBe(false)
+    expect(ctx.fs.readFile('site/middleware.ts')).toContain('copyInkMiddleware as middleware')
+  })
+
+  it('never adds a second file beside an existing proxy.ts, which would fail the build', async () => {
+    const ctx = makeProject({ 'site/proxy.ts': 'export function proxy() {}\n' })
+    const result = await init(ctx, noArgs)
+
+    expect(ctx.fs.exists('site/middleware.ts')).toBe(false)
+    expect(ctx.fs.readFile('site/proxy.ts')).toBe('export function proxy() {}\n')
+    expect(result.issues.some((entry) => entry.code === 'middleware-not-wired')).toBe(true)
+  })
+
+  it('finishes when package.json is malformed, leaving that file alone', async () => {
+    const ctx = makeProject({ 'site/package.json': '{ "name": "x", }' })
+    const result = await init(ctx, noArgs)
+
+    expect(result.issues.map((entry) => entry.code)).toEqual(['package-unreadable'])
+    expect(ctx.fs.readFile('site/package.json')).toBe('{ "name": "x", }')
+  })
+
+  it('adds no sample beside content that is already there, forced or not', async () => {
+    const ctx = makeProject({ 'site/content/_index.yaml': 'a: 1\n' })
+    await init(ctx, withFlags('force'))
+
+    expect(ctx.fs.exists('site/content/_index.yml')).toBe(false)
+  })
+
+  it('follows the contentDir of a config it keeps', async () => {
+    const ctx = makeProject({ 'site/copy-ink.config.ts': "export default { contentDir: './cms/' }\n" })
+    await init(ctx, noArgs)
+
+    expect(ctx.fs.exists('site/cms/_index.yml')).toBe(true)
+    expect(ctx.fs.exists('site/content')).toBe(false)
   })
 
   it('warns rather than overwriting middleware that is not copy-ink’s', async () => {
@@ -633,6 +744,75 @@ describe('doctor', () => {
   it('warns when next.config does not wire remotePatterns', async () => {
     const result = await doctor(makeContext({ 'site/next.config.mjs': 'export default {}\n' }), noArgs)
     expect(result.issues.some((entry) => entry.code === 'remote-patterns')).toBe(true)
+  })
+})
+
+describe('doctor on proxy.ts', () => {
+  const next = (version: string) => ({ 'site/node_modules/next/package.json': `{ "version": "${version}" }` })
+  const proxy = { 'site/proxy.ts': "export { copyInkProxy as proxy } from 'copy-ink/middleware'\n" }
+  const middleware = {
+    'site/middleware.ts': "export { copyInkMiddleware as middleware } from 'copy-ink/middleware'\n",
+  }
+  const codes = async (files: Record<string, string>) =>
+    (await doctor(makeContext(files), noArgs)).issues
+      .map((entry) => entry.code)
+      .filter((code) => /middleware|proxy/.test(code))
+
+  it('accepts a wired proxy.ts', async () => {
+    expect(await codes({ ...next('16.5.3'), ...proxy })).toEqual([])
+  })
+
+  it('accepts middleware.ts before Next 16 and calls it deprecated after', async () => {
+    expect(await codes({ ...next('15.4.1'), ...middleware })).toEqual([])
+    expect(await codes({ ...next('16.5.3'), ...middleware })).toEqual(['middleware-deprecated'])
+  })
+
+  it('reports both files at once, and a proxy.ts Next will not run', async () => {
+    expect(await codes({ ...next('16.5.3'), ...proxy, ...middleware })).toEqual(['middleware-conflict'])
+    expect(await codes({ ...next('15.4.1'), ...proxy })).toEqual(['proxy-unsupported'])
+  })
+})
+
+describe('doctor on tsconfig', () => {
+  it('flags the bare include that loads nothing', async () => {
+    const result = await doctor(makeContext({ 'site/tsconfig.json': '{ "include": [".copy-ink"] }' }), noArgs)
+    expect(result.issues.find((entry) => entry.code === 'tsconfig-include')?.message).toContain('matches no files')
+  })
+})
+
+describe('project environment', () => {
+  it('reads the files Next reads, strongest first, below the real environment', () => {
+    const fs = memoryFs({
+      'site/.env.local': 'COPY_INK_A=local\nCOPY_INK_B=local\n',
+      'site/.env': 'COPY_INK_B=base\nCOPY_INK_C=base\nOTHER=1\n',
+    })
+    const { values, files } = readProjectEnv('site', fs, { COPY_INK_A: 'real' })
+
+    expect(values).toMatchObject({ COPY_INK_A: 'real', COPY_INK_B: 'local', COPY_INK_C: 'base' })
+    expect(files).toEqual(['.env.local', '.env'])
+  })
+
+  it('parses quotes, comments, exports and a multi-line key', () => {
+    expect(parseEnv('# no\nexport A=1 # yes\nB="x # y"\nC=\nKEY="-----BEGIN\nabc\n-----END"\n')).toEqual({
+      A: '1',
+      B: 'x # y',
+      C: '',
+      KEY: '-----BEGIN\nabc\n-----END',
+    })
+  })
+
+  it('satisfies doctor with credentials from .env.local', async () => {
+    const github = resolveConfig({ ...baseConfig, backend: { type: 'github', repo: 'org/site' } }).config
+    const ctx = makeContext({
+      'site/.env.local':
+        'COPY_INK_GITHUB_TOKEN=a\nCOPY_INK_GITHUB_CLIENT_ID=b\nCOPY_INK_GITHUB_CLIENT_SECRET=c\nCOPY_INK_SESSION_SECRET=d\n',
+    })
+    const result = await doctor({ ...ctx, config: github }, noArgs)
+    const codes = result.issues.map((entry) => entry.code)
+
+    expect(codes).not.toContain('github-credentials')
+    expect(codes).not.toContain('oauth-credentials')
+    expect(result.lines.some((line) => line.includes('.env.local'))).toBe(true)
   })
 })
 

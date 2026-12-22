@@ -1,10 +1,17 @@
 import { buildManifest } from '../../manifest/build.js'
 import { generateTypes, TYPES_FILENAME } from '../../manifest/codegen.js'
 import { outputPath } from '../context.js'
+import { TSCONFIG_INCLUDE, tsconfigStatus } from '../scaffold.js'
 import type { Command, CommandResult } from './shared.js'
 
 export const MANIFEST_FILENAME = 'manifest.json'
 export const IMAGE_HOSTS_FILENAME = 'image-hosts.json'
+
+/** A JavaScript project has no tsconfig and nothing to add. */
+function isIncluded(ctx: Parameters<Command>[0]): boolean {
+  const path = `${ctx.root === '' ? '.' : ctx.root}/tsconfig.json`
+  return !ctx.fs.exists(path) || tsconfigStatus(ctx.fs.readFile(path)) === 'included'
+}
 
 export const types: Command = async (ctx): Promise<CommandResult> => {
   const { manifest, filesScanned } = buildManifest({ root: ctx.root, fs: ctx.fs })
@@ -24,8 +31,7 @@ export const types: Command = async (ctx): Promise<CommandResult> => {
       `Wrote ${ctx.store.toRepoPath(manifestPath)}`,
       `Wrote ${ctx.store.toRepoPath(typesPath)}`,
       `Wrote ${ctx.store.toRepoPath(hostsPath)}`,
-      '',
-      'Add .copy-ink to tsconfig "include" so the generated types are picked up.',
+      ...(isIncluded(ctx) ? [] : ['', `Add "${TSCONFIG_INCLUDE}" to tsconfig "include" so the generated types are picked up.`]),
     ],
     exitCode: 0,
   }

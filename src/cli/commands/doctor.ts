@@ -1,9 +1,12 @@
 import { issue, type Issue } from '../../core/errors.js'
 import { listSourceFiles } from '../../manifest/build.js'
+import { readProjectEnv } from '../env-files.js'
+import { nextMajor, usesProxy } from '../next-version.js'
+import { TSCONFIG_INCLUDE, tsconfigStatus } from '../scaffold.js'
 import type { Command, CommandResult } from './shared.js'
-import { exitCodeFor, MIDDLEWARE_FILES } from './shared.js'
+import { exitCodeFor, MIDDLEWARE_FILES, PROXY_FILES } from './shared.js'
 
-const NEXT_CONFIG_FILES = ['next.config.mjs', 'next.config.js', 'next.config.ts']
+const NEXT_CONFIG_FILES = ['next.config.mjs', 'next.config.js', 'next.config.ts', 'next.config.mts']
 
 function readFirst(
   ctx: Parameters<Command>[0],
@@ -14,6 +17,73 @@ function readFirst(
     if (ctx.fs.exists(path)) return { path: candidate, source: ctx.fs.readFile(path) }
   }
   return null
+}
+
+/**
+ * Next 16 renamed `middleware.ts` to `proxy.ts`. It still runs the old name,
+ * refuses to build with both, and Next 15 ignores the new one — so which file
+ * is right depends on the version installed.
+ */
+function checkMiddleware(ctx: Parameters<Command>[0], issues: Issue[], lines: string[]): void {
+  const major = nextMajor(ctx.root, ctx.fs)
+  const modern = usesProxy(major)
+  const middleware = readFirst(ctx, MIDDLEWARE_FILES)
+  const proxy = readFirst(ctx, PROXY_FILES)
+
+  if (middleware && proxy && modern) {
+    issues.push(
+      issue('error', 'middleware-conflict', `${middleware.path} and ${proxy.path} both exist, which Next refuses to build.`, {
+        file: middleware.path,
+        hint: `Move what ${middleware.path} does into ${proxy.path} and delete it.`,
+      }),
+    )
+  }
+
+  if (proxy && !modern) {
+    issues.push(
+      issue(middleware ? 'warning' : 'error', 'proxy-unsupported', `Next ${major} does not run ${proxy.path}.`, {
+        file: proxy.path,
+        hint: "Before Next 16 the file is middleware.ts: export { copyInkMiddleware as middleware } from 'copy-ink/middleware'",
+      }),
+    )
+    if (!middleware) return
+  }
+
+  const active = modern ? (proxy ?? middleware) : middleware
+
+  if (!active) {
+    issues.push(
+      issue('error', 'middleware-missing', `No ${modern ? 'proxy' : 'middleware'} file found.`, {
+        hint: `copy-ink resolves the current route from a header this file sets. Add ${
+          modern
+            ? "proxy.ts: export { copyInkProxy as proxy } from 'copy-ink/middleware'"
+            : "middleware.ts: export { copyInkMiddleware as middleware } from 'copy-ink/middleware'"
+        }`,
+      }),
+    )
+    return
+  }
+
+  if (!active.source.includes('copy-ink')) {
+    issues.push(
+      issue('error', 'middleware-not-wired', `${active.path} does not use copy-ink's middleware.`, {
+        file: active.path,
+        hint: `Compose it with ${modern ? 'createCopyInkProxy' : 'createCopyInkMiddleware'}({ before }), or re-export ${modern ? 'copyInkProxy' : 'copyInkMiddleware'}.`,
+      }),
+    )
+    return
+  }
+
+  lines.push(`${active === proxy ? 'Proxy' : 'Middleware'}: ${active.path}`)
+
+  if (active === middleware && major !== null && modern) {
+    issues.push(
+      issue('warning', 'middleware-deprecated', `Next ${major} calls this file proxy.ts; ${active.path} still works but is deprecated.`, {
+        file: active.path,
+        hint: "Rename it, and export { copyInkProxy as proxy } from 'copy-ink/middleware'.",
+      }),
+    )
+  }
 }
 
 export const doctor: Command = async (ctx): Promise<CommandResult> => {
@@ -56,24 +126,7 @@ export const doctor: Command = async (ctx): Promise<CommandResult> => {
     }
   }
 
-  const middleware = readFirst(ctx, MIDDLEWARE_FILES)
-
-  if (!middleware) {
-    issues.push(
-      issue('error', 'middleware-missing', 'No middleware file found.', {
-        hint: "copy-ink resolves the current route from a header the middleware sets. Add: export { copyInkMiddleware as middleware } from 'copy-ink/middleware'",
-      }),
-    )
-  } else if (!middleware.source.includes('copy-ink')) {
-    issues.push(
-      issue('error', 'middleware-not-wired', `${middleware.path} does not use copy-ink's middleware.`, {
-        file: middleware.path,
-        hint: "Compose it with createCopyInkMiddleware(), or re-export copyInkMiddleware.",
-      }),
-    )
-  } else {
-    lines.push(`Middleware: ${middleware.path}`)
-  }
+  checkMiddleware(ctx, issues, lines)
 
   const sources = listSourceFiles(ctx.root, ctx.fs)
   const setupFile = sources.find((file) =>
@@ -130,7 +183,12 @@ export const doctor: Command = async (ctx): Promise<CommandResult> => {
   }
 
   if (ctx.config.backend.type === 'github') {
-    const env = process.env
+    const { values: env, files } = readProjectEnv(ctx.root, ctx.fs)
+
+    if (files.length > 0) {
+      lines.push(`Environment: read from ${files.join(', ')} — your host needs the same values set`)
+    }
+
     const hasApp =
       env.COPY_INK_GITHUB_APP_ID && env.COPY_INK_GITHUB_PRIVATE_KEY && env.COPY_INK_GITHUB_INSTALLATION_ID
     const hasPat = env.COPY_INK_GITHUB_TOKEN
@@ -175,12 +233,20 @@ export const doctor: Command = async (ctx): Promise<CommandResult> => {
   }
 
   const tsconfig = readFirst(ctx, ['tsconfig.json'])
-  if (tsconfig && !tsconfig.source.includes('.copy-ink')) {
+  const inclusion = tsconfig ? tsconfigStatus(tsconfig.source) : 'included'
+  if (inclusion !== 'included') {
     issues.push(
-      issue('warning', 'tsconfig-include', 'tsconfig.json does not include .copy-ink.', {
-        file: 'tsconfig.json',
-        hint: 'Add ".copy-ink" to "include" so generated field types are picked up.',
-      }),
+      issue(
+        'warning',
+        'tsconfig-include',
+        inclusion === 'bare'
+          ? 'tsconfig.json includes ".copy-ink", which matches no files.'
+          : 'tsconfig.json does not include the generated types.',
+        {
+          file: 'tsconfig.json',
+          hint: `${inclusion === 'bare' ? 'Change it to' : 'Add'} "${TSCONFIG_INCLUDE}"${inclusion === 'bare' ? '' : ' to "include"'} so field types are picked up. TypeScript skips folders that start with a dot.`,
+        },
+      ),
     )
   }
 
