@@ -12,7 +12,10 @@ clients.**
 
 Your client signs in on the live site, clicks the text they want to change,
 edits it, and hits Publish. That produces one git commit and triggers your
-normal deployment. No database, no CMS server, no parallel admin site.
+normal deployment. No database and no CMS server.
+
+Everything can also be found and edited in one place, the content studio at
+`/admin`.
 
 ```tsx title="app/page.tsx"
 import { Copy } from 'copy-ink'
@@ -37,7 +40,7 @@ hero:
 
 **Production renders plain text with zero editor JS.** `<Copy>` emits the string
 and nothing else — no wrapper element, no class, no style, nothing to fight your
-CSS. The editor is a strictly separate mode: its bundle only loads after a
+CSS. The editor is strictly separate: its bundle only loads after a
 client has signed in, and a visitor's page contains no trace of it. Other
 git-backed CMSes get close; none of them enforce that boundary as hard.
 
@@ -67,8 +70,7 @@ It is a good fit when:
   study collection.
 - Pages are authored by developers, and the client edits what is already there.
 
-It is a poor fit when the client needs to create pages, when several people edit
-the same page at once, or when content changes must be live in seconds rather
+It is a poor fit when the client needs to create pages, or when content changes must be live in seconds rather
 than one deployment away.
 
 ## How it fits together
@@ -79,7 +81,7 @@ than one deployment away.
 | `content/*.yml` | The content itself, mirroring your App Router segments |
 | `setupCopyInk` | Registers your config once per process |
 | Route handler | Sign-in, session, content reads and publishing |
-| Middleware | Stamps the request path so Server Components know the route |
+| Proxy file | Stamps the request path so Server Components know the route |
 | Editor | Lazy-loaded bundle, only for a signed-in client |
 | Backend | Turns a changeset into a commit — GitHub, or your working tree |
 | CLI | `check`, `i18n`, `types`, `prune`, `migrate`, `doctor` |
@@ -92,6 +94,20 @@ is not supported.
 A statically exported site (`output: 'export'`) can render content but cannot
 use the GitHub backend — the OAuth code-for-token exchange needs a route
 handler.
+
+## Try it
+
+The repository contains a playground, the website of a small pottery in English
+and German:
+
+```bash
+git clone https://github.com/Richard-Sen27/copy-ink
+cd copy-ink
+npm run playground
+```
+
+It runs at `http://localhost:4400`. Edits go to files on your own computer, and
+`npm run playground:reset` puts everything back.
 
 ## Next steps
 

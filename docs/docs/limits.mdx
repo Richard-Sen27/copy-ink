@@ -11,12 +11,9 @@ now.
 
 ## Limits, honestly
 
-**Deploy latency is the real UX risk.** Publishing feels broken without the
-"live in about two minutes" messaging. Do not remove it.
-
-**"No admin pages" has exceptions** — `/admin`, the floating toolbar, collection
-management. The line is: the client edits on the real page, and never creates
-pages.
+**Publishing takes minutes, not seconds.** The site has to be rebuilt first. The
+editor says so and shows when the page is still behind, but nothing makes it
+faster than your build.
 
 **Clients cannot create pages.** Collection items only; pages are dev-authored.
 A client who needs to add pages needs a different CMS.
@@ -27,9 +24,29 @@ because Next reads it once at process start.
 **Repo growth from images.** Every upload is a permanent blob in git history.
 Point heavy users at remote URLs.
 
-**No merging.** Concurrent edits are rejected, not reconciled. For a
-single-client site this effectively never fires; for a site with several
-simultaneous editors it will.
+**Two people cannot change the same field at once.** Edits to different fields
+never conflict. For the same field, the second publish is refused and names it,
+and a person has to decide. There is no merging within a text.
+
+**A translated list stands on its own.** It takes nothing from the default
+language, not even prices or images. See [lists and
+translations](./guides/lists-and-page-fields.mdx#lists-and-translations).
+
+**Lists and formatted values change on the page only after publishing.** Text and
+images are previewed while typing. A list or a value with `format` is rendered by your
+code, which the editor cannot run.
+
+**Rich text is edited as Markdown**, with buttons and a preview. There is no visual
+editor.
+
+**Unpublished changes stay in one browser.** They survive a reload, but do not follow a
+person to another device, and nobody else can review them before they are published.
+
+**The editor speaks English**, whatever the language of the site. Labels and
+descriptions from your config can be in any language.
+
+**Sections in the studio are named after field keys.** `hero.title` appears under
+"Hero". There is no label for them.
 
 **Sessions need a secret in production.** Set `COPY_INK_SESSION_SECRET` and
 sign-in is a signed cookie that any instance can verify. Leave it unset and
@@ -37,9 +54,8 @@ sessions live in one process's memory, so serverless or multi-instance hosting
 signs a client out mid-edit. See
 [Sessions](./reference/server-api.mdx#sessions).
 
-**Editing is a popover, not in-place.** `contenteditable` fights
-paste-with-styles, IME input, mobile keyboards and React's controlled inputs.
-The popover gives most of the perceived magic for a fraction of the bugs.
+**Text is edited in a small window next to it**, not typed into the page itself.
+`contenteditable` fights pasted styles, input methods, mobile keyboards and React.
 
 ## Not in v1
 

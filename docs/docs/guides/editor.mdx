@@ -1,164 +1,128 @@
 ---
 sidebar_position: 9
-title: The editor
-description: What your client sees, how editing and publishing work, and what the toolbar can do.
+title: Editing the site
+description: For the people who edit. Changing text and pictures on the page, the studio, publishing, conflicts and translations.
 ---
 
-# The editor
+# Editing the site
 
-The editor is a separate mode, not a separate site. Your client edits the real
-page, with the real styles, at the real URL.
+This page is for the people who look after the content. You can send them the
+link. Developers find the setup in [the admin page](./admin.mdx).
 
-## How it loads
+There are two places to edit, and they share the same unpublished changes:
 
-1. A visitor loads a page → server-rendered plain text, zero editor JS.
-2. The client visits `/admin` and signs in.
-3. With a session present, the editor bundle lazy-loads on subsequent page
-   loads.
+- **On the page.** Open the site, click a text, change it.
+- **In the studio**, at `/admin`. Every page and every entry in one list. Better
+  for finding things, for filling in a new article, and for sorting.
 
-Server Components render editing anchors that cost a visitor nothing, because
-they only exist in editor mode:
+## Signing in
 
-```html
-<span data-copy-field="heroTitle" data-copy-scope="about">Hello!</span>
-```
+Open `/admin` on your site, for example `example.com/admin`, and sign in with
+the account your developer gave access to. Signing in opens the studio.
+**View site** takes you to the site, where you can edit on the page.
 
-## Editing a field
+## Editing on the page
 
-Editing happens through a click-to-open **popover**, not `contenteditable` —
-which fights paste-with-styles, IME input, mobile keyboards and React's
-controlled inputs. The popover gives most of the perceived magic for a fraction
-of the bugs.
+Outlined text and images can be changed. Click one, and a small window opens next
+to it. Most texts change on the page while you type. **Done** keeps the change,
+**Cancel** or Escape takes it back. Clicking somewhere else keeps it too.
 
-- **Text** — a single-line or multiline input, respecting `maxLength`.
-- **Rich text** — a Markdown editor with the [allowed
-  formatting](./rich-text.mdx#the-allowlist) only.
-- **Image** — upload, or paste a URL from an [allowed
-  host](./images.mdx#remote-sources).
+An orange outline marks what you have changed and not published yet.
 
-A field referenced in JSX but absent from the YAML renders as nothing in
-production and shows a **labelled placeholder** in editor mode, so the client
-has something to click. A [locked field](./content-files.mdx#locking-a-field) is
-visible but not editable.
+- **Links and buttons.** When a text is also a link, you are asked whether you want
+  to edit it or follow it. Holding ⌘ (Ctrl on Windows) while clicking always
+  leaves the click to the page.
+- **Empty fields** show their name, such as "Add headline". Visitors do not see
+  them.
+- **Locked fields** can only be changed by your developer.
+- **Lists**, such as a menu or opening hours, open as a whole. You can add,
+  remove and move entries. The page shows the new list after publishing.
+- **Dates, prices and choices** may be written differently on the page than in the
+  field: you enter `1250`, the page says "€1,250". The page shows the new value
+  after publishing.
+- **Longer texts** are written in Markdown: `**bold**`, `## Heading`,
+  `[link](https://example.com)`. The buttons above the field insert these for
+  you, and **Preview** shows the result.
 
-True in-place editing is a v2 upgrade, not a v1 omission.
-
-## Edit mode and view mode
-
-Editing intercepts clicks. That is the point — but it also means a link whose
-own text is a `<Copy>` field cannot be followed, which is most site navigation:
-
-```tsx
-<Link href="/about"><Copy field="nav.about" scope="_global" /></Link>
-```
-
-So the toolbar carries a mode switch.
+The bar at the bottom of the page has the rest:
 
 | | |
 | --- | --- |
-| **Edit** | Clicking text opens its popover. The default. |
-| **View** | The page is handed back to the site: links, menus, dropdowns and forms all behave as a visitor's. |
+| **The page's name** | All pages and content. Go to another page, or add an entry |
+| **The eye** | Preview: the page without outlines, with your changes. Links work as usual |
+| **The three dots** | The studio, other languages, help, hiding the bar, signing out |
+| **Review and publish** | See everything you changed, and put it online |
 
-View mode is not a sign-out. The toolbar stays, the changeset survives, and
-pending edits are still applied to the page — so it doubles as a preview of the
-site as it will read once published, without the outlines.
+## The studio
 
-The mode is remembered for the browser session, so switching to View and
-clicking through three pages does not drop you back into Edit at each one.
+**Overview** shows what you have changed and searches everything on the site,
+texts included. On the left are the collections, such as articles or projects, and the
+pages.
 
-### Following one link without switching
+**A page** is shown as a form with all its fields, including ones that are hard to
+click on the page itself, like the title in search results.
 
-Hold **⌘** (**Ctrl** on Windows and Linux) and click. The click goes straight to
-the page, so the browser opens the link in a new tab — which is the safer
-default here, since the tab you are editing in keeps its pending changes.
+**A collection** is a table. You can search, filter and sort it, and select several
+entries at once to hide, show or delete them.
 
-While the modifier is held, the editing outlines drop away, so it is visible
-before the click lands that the page will get it.
+- **New entry** opens an empty form. The web address is made from the title. Switch
+  off **Visible to visitors** to keep working on it without anyone seeing it.
+- **Duplicate** makes a hidden copy.
+- **Arrange by hand** lets you drag entries into your own order. You can go
+  back to the automatic order at any time.
+- **Changing the web address** of an entry breaks links people have already shared.
+  The old address does not lead to the new one.
 
-Any click the browser already treats specially — Shift, Alt, middle-click —
-passes through the same way.
+New pages cannot be created here. Ask your developer.
 
-## The floating toolbar
+## Unpublished changes
 
-| | |
-| --- | --- |
-| **Edit / View** | Whether clicking a field edits it or uses the site |
-| **Current page** | Opens the Content panel — where you are, and the way elsewhere |
-| **Locale switcher** | Edit another locale of the same page |
-| **Changeset badge** | How many changes are pending |
-| **Publish** | Review and commit |
+Changes are kept in the browser you are using. They are still there after a
+reload, after closing the tab, and after signing out and in again. Several open tabs
+share them.
 
-## The Content panel
+They are **only** in that browser. You will not find them on another computer or on your
+phone, and nobody else can see them. Clearing the browser's data deletes them, and
+a private window forgets them when it is closed. If the browser cannot store them,
+the bar says "not saved, keep this page open".
 
-Pages and collections in one panel, because finding something and going to it
-should be one gesture rather than two panels and a guess.
+So publish when something is finished, rather than collecting changes for weeks.
 
-- **Left** — every page with content, as a tree, with the one you are on
-  marked. Clicking navigates. Below it, the site's collections.
-- **Right** — the selected collection's items: **Open**, hide/publish via
-  `_draft`, reorder, delete, and **New item**.
-- **Top** — a filter across both. Searching flattens the page tree, since a
-  result list is not a hierarchy.
+## Review and publish
 
-**Open** is what makes an item reachable. It needs to know the route that
-renders one, which `copy-ink types` derives from your JSX — see [Opening an
-item](./collections.mdx#opening-an-item). Until `types` has run there is no
-Open button, and the panel says why.
+**Review and publish** lists every change with the text before and after. You can
+undo single changes there, or all of them. If something is missing or too long,
+it says so, and publishing waits until it is fixed.
 
-Item creation is driven entirely by the collection schema: slugs are generated
-from `slugFrom`, checked for uniqueness, and editable before the first save.
-Editing an item still happens on its page, by clicking the text — the panel
-gets you there and manages which items exist.
+Everything in the list is published together. The site then has to be rebuilt,
+which usually takes a few minutes. Until then the bar says that the site is still
+updating. You can keep working.
 
-## Publishing
+## When someone else changed the same thing
 
-Edits accumulate client-side for the whole session and leave as **one commit**.
-There is a before/after diff preview first.
+Two people can work at the same time. If they changed different fields, both
+versions are published.
 
-Editing a value back to its original drops the change entirely, so the "3
-changes" badge never overstates.
+If they changed the same field, the second person sees both versions and chooses
+**Keep mine** or **Keep theirs**. Nothing is published until that is decided.
+The two texts are not combined, so copy over what you want from the other one.
 
-After publishing, the UI says:
+## Translations
 
-> **Published — live in about 2 minutes.**
+On a site with several languages, choose the language from the three dots on the page, or
+at the bottom left in the studio.
 
-Commit → rebuild → deploy takes a while, and unexplained that reads as broken.
-Do not remove that messaging.
+A field that has not been translated shows the text of the main language, with the
+note "Not translated yet". Type over it to translate it. In the studio the filter
+**Not translated** lists what is missing.
 
-### Concurrency
+- Every change belongs to one language. Hiding, deleting or giving an entry a new
+  address does so in the language you are looking at.
+- A list is translated as a whole. Once you change it in one language, it no
+  longer follows the main language, so later changes there have to be made twice.
+- Pictures can differ per language, and so can their descriptions.
 
-The changeset carries the base commit SHA. If the branch has moved, the write is
-rejected:
+## If something goes wrong
 
-> Someone else changed this page — reload.
-
-There is no merging in v1. For a single-client site this effectively never
-fires; for a site where two people edit at once, it fires and it is the honest
-outcome.
-
-### Losing work
-
-Optimistic state survives navigation within a session. A full reload loses it,
-and the editor warns before one.
-
-## What a client can and cannot do
-
-| Can | Cannot |
-| --- | --- |
-| Edit any unlocked field on any page | Create pages |
-| Use the site normally in view mode | Sign in without being on the allowlist |
-| Create, reorder, hide and delete collection items | Change a slug after the first save |
-| Upload images and paste allowed remote URLs | Add an image host |
-| Switch locale and edit translations | Edit locked fields |
-| Publish, once, per session's worth of changes | Merge concurrent edits |
-
-The line is: the client edits on the real page, and never creates pages.
-
-## Briefing your client
-
-Three things are worth saying out loud when you hand a site over:
-
-1. **Changes go live a couple of minutes after Publish.** Not instantly.
-2. **Nothing is saved until Publish.** Reloading loses pending edits.
-3. **If it says someone else changed this page, reload and redo.** It is not
-   lost data; it is a refusal to overwrite.
+Every publish is recorded with your name and what changed. Your developer can
+bring back an earlier version, also one from long ago.

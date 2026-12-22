@@ -1,0 +1,141 @@
+---
+sidebar_position: 10
+title: The admin page
+description: Mounting /admin, giving it a layout of its own, naming what the studio shows, and how the editor loads.
+---
+
+# The admin page
+
+copy-ink adds one page to a site. Signed out it is the sign-in screen, signed in it is the
+content studio. How to use it is described in [Editing the site](./editor.mdx).
+
+## Mounting it
+
+```tsx title="app/admin/page.tsx"
+export { AdminPage as default } from 'copy-ink/admin'
+```
+
+`copy-ink init` writes this file. The studio also needs the [route
+handler](../getting-started/quick-start.mdx) for its data.
+
+For another address, move the file and set
+[`adminPath`](../reference/configuration.mdx) to match:
+
+```ts title="copy-ink.config.ts"
+export default defineConfig({
+  adminPath: '/studio',
+  // …
+})
+```
+
+One page is enough. Places inside the studio are kept in the hash, as in
+`/admin#/collection/posts`, so no catch-all route or rewrite is needed, and the address
+of any place can be shared.
+
+## A layout of its own
+
+The studio covers the whole window, so it works inside your normal root layout. It is
+cleaner without your header and footer, because those are still rendered underneath.
+With a root layout for each part of the site there is nothing to cover:
+
+```
+app/
+  (site)/
+    layout.tsx      ← your site, with <CopyInkScripts />
+    page.tsx
+  admin/
+    layout.tsx      ← below
+    page.tsx
+```
+
+```tsx title="app/admin/layout.tsx"
+import '../../copy-ink.setup'
+
+export const metadata = { title: 'Edit the site', robots: { index: false } }
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+Import the setup module here too, since the site's layout no longer runs for
+this page. `<CopyInkScripts />` is not needed.
+
+On a multilingual site with an `app/[lang]` layout, keep `/admin` outside of it, and
+make sure your own locale redirects leave it alone.
+
+## Naming what editors see
+
+Labels come from your config:
+
+| What | Where the name comes from |
+| --- | --- |
+| Collections | `label` of the collection |
+| Pages | `label` in [`pages`](./lists-and-page-fields.mdx#declaring-a-pages-fields), otherwise the path |
+| Fields | `label` and `description` of the field, otherwise the key |
+| Choices | `label` and [`labels`](./lists-and-page-fields.mdx#choices) of the option |
+| Sections of a page | The first part of the field path |
+
+The last one cannot be set. `hero.title` and `hero.image` appear under
+"Hero", so choose keys an editor understands: `menu.links` rather than `nav.links`.
+
+Pages appear without a declaration too, with field types guessed from the content.
+Declaring them adds labels, limits and choices, and shows fields that are still
+empty.
+
+The studio's own interface is in English.
+
+## Links to the page of an entry
+
+"View on page" needs to know which route shows an entry. `copy-ink types` finds it in your
+code; see [Opening an item](./collections.mdx#opening-an-item).
+
+## How the editor loads
+
+1. A visitor gets plain text. `<CopyInkScripts />` renders nothing, and no page refers to
+   the editor or the studio.
+2. After signing in, `<CopyInkScripts />` renders a small loader, which imports the
+   on-page editor as a chunk of its own. The studio is a separate chunk that only the
+   admin page loads.
+3. With a session, fields render with a wrapper that tells the editor what they are:
+
+```html
+<span data-copy-field="heroTitle" data-copy-scope="about" …>Hello!</span>
+```
+
+Both interfaces live in a shadow root, so your CSS does not reach them and theirs
+does not reach your page.
+
+### The wrapper and your CSS
+
+The wrapper only exists for signed-in editors. Selectors that match any child, such as
+`.card > span` or `p :first-child`, can hit it, and the page then looks different to
+them than to visitors. Style the elements around `<Copy>` with classes instead.
+
+## Unpublished changes
+
+They are stored in the browser's IndexedDB, per site and signed-in user, and never on the
+server. Tabs share them. Publishing sends them all in one request, and
+one commit comes out.
+
+Each change carries the value it started from. The server compares that with the
+branch, so a [conflict](./editor.mdx#when-someone-else-changed-the-same-thing) is reported per
+field. A draft that has been lying around for days can still be published if
+nobody touched the same field.
+
+## What the page cannot show before publishing
+
+- **Lists.** The editor cannot run your rendering code, so a changed list appears after
+  publishing.
+- **Formatted values.** The same goes for [`format`](./lists-and-page-fields.mdx#dates-prices-and-labels).
+  The field is marked as changed and its text stays as it was.
+- **Values read in code**, through `getCopy` or `useCopy`.
+
+## Trying it out
+
+The repository has a [playground](../contributing.mdx#the-playground), a complete site with the
+studio, two languages and three collections.

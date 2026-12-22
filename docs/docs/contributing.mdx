@@ -46,13 +46,28 @@ resolves its entry point, whether the editor really stays out of a visitor's
 bundle once Next has done the bundling. Each of those breaks the *host's* build
 rather than copy-ink's, so this builds a host.
 
+## The playground
+
+`examples/playground` is the website of an invented pottery, with two languages, three collections and
+every field type. From the root of the repository:
+
+```bash
+npm run playground         # http://localhost:4400, sign in at /admin
+npm run playground:reset   # put every text and picture back
+```
+
+It publishes to local files that git ignores.
+
 ## Layout
 
 | Directory | Contents |
 | --- | --- |
 | `src/components/` | `<Copy>` and friends |
 | `src/server/` | Runtime, route handler, sessions, server API |
-| `src/editor/` | The lazily-loaded editor |
+| `src/editor/` | The on-page editor and the editing session it shares with the studio |
+| `src/studio/` | The content studio |
+| `src/ui/` | Interface parts and field inputs for both |
+| `src/rich/` | The Markdown renderer |
 | `src/backend/` | `ContentBackend` implementations |
 | `src/auth/` | `AuthProvider` implementations |
 | `src/content/` | Content store and collections |

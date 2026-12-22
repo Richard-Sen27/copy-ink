@@ -1,5 +1,5 @@
 ---
-sidebar_position: 10
+sidebar_position: 11
 title: Auth and backends
 description: Two interfaces, deliberately separate — who may edit, and how files get written.
 ---
@@ -84,7 +84,8 @@ from.
    Read and write**, nothing else. Install it on the one repository. Its app id,
    a generated private key and the installation id become the three
    `COPY_INK_GITHUB_APP_*` variables.
-3. **The allowlist.** `auth.allowlist` takes GitHub logins or email addresses.
+3. **The allowlist.** `auth.allowlist` takes GitHub logins or email addresses. Any
+   verified address of the account counts, not only the public one.
    Anyone signing in who is not on it is rejected with `NOT_AUTHORISED`, at
    callback time and again on every request.
 
@@ -142,4 +143,11 @@ doing the committing. That combination is the whole reason the two interfaces
 are separate.
 
 GitLab, Gitea and Forgejo adapters are not in v1, but `ContentBackend` is the
-entire surface one would need.
+entire surface one would need. Two details:
+
+- **`snapshot()` is optional but recommended.** It returns the branch as it is right
+  now, and lets copy-ink apply a publish to that, comparing field by field. A backend
+  without it gets edits of the *deployed* files together with `baseSha`, and has to
+  reject the commit itself when the branch has moved.
+- **A `FileChange` may carry `from`** instead of new content: take the bytes of that
+  existing file. Renaming an item with images uses it.

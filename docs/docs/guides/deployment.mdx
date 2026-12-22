@@ -1,5 +1,5 @@
 ---
-sidebar_position: 11
+sidebar_position: 12
 title: Deployment
 description: Hosting requirements, environment variables, CI checks and the redeploy loop.
 ---
@@ -42,7 +42,11 @@ COPY_INK_GITHUB_APP_ID=
 COPY_INK_GITHUB_PRIVATE_KEY=
 COPY_INK_GITHUB_INSTALLATION_ID=
 COPY_INK_SESSION_SECRET=
+COPY_INK_SITE_URL=https://example.com
 ```
+
+`COPY_INK_SITE_URL` is only needed behind a proxy of your own, where `next start`
+sees itself as `localhost`.
 
 Full descriptions in the [environment variable
 reference](../reference/environment-variables.mdx).
@@ -80,8 +84,8 @@ client hits Publish
   → the change is live
 ```
 
-One to three minutes end to end, typically. The editor says *"live in about 2
-minutes"* for that reason.
+One to three minutes end to end, typically. The editor says that the site is being
+rebuilt for that reason.
 
 Two consequences worth designing around:
 
@@ -118,7 +122,8 @@ jobs:
       - run: npx copy-ink i18n
 ```
 
-`types` runs first because `check` reads the manifest it writes.
+`check` scans the source itself and does not need `types`. It is there for the type
+check that usually follows.
 
 A publish commit will trigger this workflow. That is the point: a client's edit
 goes through the same lint as yours, and a broken content file is caught before
