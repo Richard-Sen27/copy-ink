@@ -17,6 +17,8 @@ export interface Toaster {
   /** Shows and announces a message. Returns an id for `dismiss`. */
   show: (toast: ToastOptions) => number
   dismiss: (id: number) => void
+  /** Takes everything down, for when an Undo on offer would no longer be true. */
+  clear: () => void
   /** Tells screen readers something that sighted users can already see. */
   announce: (message: string) => void
 }
@@ -60,10 +62,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
 
     return {
       dismiss,
+      clear: () => setEntries([]),
       announce: (message) => say(message, setPolite),
       show: (toast) => {
         const id = nextId.current++
-        setEntries((previous) => [...previous, { ...toast, id }].slice(-MAX_VISIBLE))
+        setEntries((previous) =>
+          // One Undo at a time, for the last thing done. Two leave one guessing.
+          [...previous.filter((entry) => !(toast.action && entry.action)), { ...toast, id }].slice(-MAX_VISIBLE),
+        )
         say(toast.message, toast.tone === 'error' ? setUrgent : setPolite)
         return id
       },

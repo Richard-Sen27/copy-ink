@@ -56,7 +56,7 @@ interface Drag {
   readonly height: number
 }
 
-type Part = 'up' | 'down' | 'main' | 'add'
+type Part = 'up' | 'down' | 'main' | 'add' | 'field'
 
 export function ListInput(props: InputProps<ListField>): React.ReactNode {
   const { id, schema, context, error } = props
@@ -98,7 +98,10 @@ export function ListInput(props: InputProps<ListField>): React.ReactNode {
     focusNext.current = null
 
     const row = rows.current?.children[target.index]
-    const part = row?.querySelector<HTMLElement>(`[data-part="${target.part}"]`)
+    const part = row?.querySelector<HTMLElement>(
+      // Someone who adds an entry wants to fill it in.
+      target.part === 'field' ? '.ci-row-body :is(textarea, input, select)' : `[data-part="${target.part}"]`,
+    )
     const visible = part && (typeof part.checkVisibility !== 'function' || part.checkVisibility())
     const fallback = row?.querySelector<HTMLElement>('[data-part="main"], textarea, input, select, .ci-row-main button')
     ;((visible ? part : fallback) ?? add.current)?.focus()
@@ -122,7 +125,7 @@ export function ListInput(props: InputProps<ListField>): React.ReactNode {
       [...currentKeys.slice(0, index), key, ...currentKeys.slice(index)],
     )
     setExpanded((previous) => new Set(previous).add(key))
-    focusNext.current = { index, part: 'main' }
+    focusNext.current = { index, part: 'field' }
   }
 
   const append = (): void => {
