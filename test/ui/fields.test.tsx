@@ -105,13 +105,13 @@ describe('simple inputs', () => {
   })
 })
 
-describe('rich text', () => {
+// This DOM has no `beforeinput`, which is when the field falls back to the Markdown.
+describe('rich text as Markdown', () => {
   it('sends nothing back for text that was only looked at', async () => {
     const source = '*  odd\r\n\r\n\r\n__kept__  \r\n'
     const { user, onChange } = setup({ type: 'richtext' }, source)
     await user.click(screen.getByLabelText('Field'))
-    await user.click(screen.getByRole('button', { name: 'Preview' }))
-    await user.click(screen.getByRole('button', { name: 'Write' }))
+    expect(screen.queryByRole('button', { name: 'Formatted' })).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
 

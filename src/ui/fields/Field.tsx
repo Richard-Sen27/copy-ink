@@ -13,6 +13,8 @@ export interface FieldProps {
   error?: string | null
   /** `group` for several controls under one name, which a <label> cannot name. */
   as?: 'label' | 'group'
+  /** For a control that is not a form element, which a label does not focus by itself. */
+  onLabelClick?: () => void
   children: React.ReactNode
 }
 
@@ -38,7 +40,7 @@ export function Field(props: FieldProps): React.ReactNode {
     <>
       <div className={props.hideLabel ? 'ci-field-head ci-sr' : 'ci-field-head'}>
         {as === 'label' ? (
-          <label className="ci-field-label" htmlFor={id}>
+          <label className="ci-field-label" id={`${id}-label`} htmlFor={id} onClick={props.onLabelClick}>
             {label}
           </label>
         ) : (
