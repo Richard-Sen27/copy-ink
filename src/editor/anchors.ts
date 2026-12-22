@@ -3,7 +3,7 @@ export interface Anchor {
   readonly field: string
   readonly scope: string
   readonly locale: string
-  readonly kind: 'text' | 'rich' | 'image'
+  readonly kind: 'text' | 'rich' | 'image' | 'list'
   /** Public-relative directory an uploaded image for this field belongs in. */
   readonly mirror: string
   readonly collection: string | null
@@ -14,7 +14,7 @@ export interface Anchor {
 
 export const ANCHOR_SELECTOR = '[data-copy-field]'
 
-const KINDS = new Set(['text', 'rich', 'image'])
+const KINDS = new Set(['text', 'rich', 'image', 'list'])
 
 /** Reads an editing anchor rendered by a server component. */
 export function readAnchor(element: Element): Anchor | null {

@@ -13,7 +13,7 @@ import type { CopyComponentName, ManifestEntry, ManifestRead, ScopeSource } from
  * attributes.
  */
 
-const COMPONENT_MEMBERS = new Set(['Item', 'List', 'Image', 'Rich'])
+const COMPONENT_MEMBERS = new Set(['Item', 'List', 'Each', 'Image', 'Rich'])
 
 interface Attribute {
   readonly name: string
@@ -332,6 +332,9 @@ export function scanSource(source: string, file: string, options: ScanOptions = 
     }
 
     const field = attributeOf(head, 'field')
+
+    // `<Copy.Image node={entry.photo} />` renders a value, not a field.
+    if (!field && member === 'Image' && attributeOf(head, 'node')) return
 
     if (!field?.literal) {
       issues.push(

@@ -1,16 +1,34 @@
 import NextImage from 'next/image'
-import { isImageNode, resolveImage } from '../core/images.js'
-import { getRuntime } from '../server/runtime.js'
-import { CTX_PROP, type FieldComponentProps } from './context.js'
+import { isImageNode, isRemoteSrc, resolveImage, type ImageNode } from '../core/images.js'
+import { getRuntime, type CopyInkRuntime } from '../server/runtime.js'
+import { CTX_PROP, type CopyContext, type FieldComponentProps } from './context.js'
 import { markKind } from './kinds.js'
-import { editorAttributes, resolveField } from './read.js'
+import { editorAttributes, resolveField, type ResolvedField } from './read.js'
 
-export interface CopyImageProps extends FieldComponentProps {
+interface ImageOptions {
   className?: string
   sizes?: string
   priority?: boolean
   quality?: number
   loading?: 'lazy' | 'eager'
+}
+
+export interface CopyImageProps extends FieldComponentProps, ImageOptions {
+  node?: never
+}
+
+/**
+ * For an image that is already in hand, such as one inside a `<Copy.Each>`
+ * entry. It carries no anchor: it is edited as part of what it came from.
+ */
+export interface CopyImageNodeProps extends ImageOptions {
+  node: ImageNode | null | undefined
+  field?: never
+  /** Whose files a relative `src` is looked up in. Not needed inside `<Copy.Each>`. */
+  scope?: FieldComponentProps['scope']
+  locale?: FieldComponentProps['locale']
+  /** @internal injected by `<Copy.Item>` / `<Copy.List>` */
+  [CTX_PROP]?: CopyContext
 }
 
 /**
@@ -19,17 +37,28 @@ export interface CopyImageProps extends FieldComponentProps {
  * plain `<img unoptimized>` rather than throwing — an undeclared host is a
  * config gap, not a reason to break the page.
  */
-async function CopyImage(props: CopyImageProps): Promise<React.ReactNode> {
+async function CopyImage(props: CopyImageProps | CopyImageNodeProps): Promise<React.ReactNode> {
   const runtime = getRuntime()
-  const { field, scope, locale, className, sizes, priority, quality, loading } = props
+  const { field, node, scope, locale } = props
 
-  const resolved = await resolveField(runtime, {
-    field,
-    ...(scope === undefined ? {} : { scope }),
-    ...(locale === undefined ? {} : { locale }),
-    ...(props[CTX_PROP] === undefined ? {} : { ctx: props[CTX_PROP] }),
-  })
+  const resolve = (name: string): Promise<ResolvedField> =>
+    resolveField(runtime, {
+      field: name,
+      ...(scope === undefined ? {} : { scope }),
+      ...(locale === undefined ? {} : { locale }),
+      ...(props[CTX_PROP] === undefined ? {} : { ctx: props[CTX_PROP] }),
+    })
 
+  if (field === undefined) {
+    if (!isImageNode(node)) return null
+
+    // A relative `src` still needs a mirror, which comes from the same scope,
+    // context or route that a field would be read from.
+    const absolute = node.src.startsWith('/') || isRemoteSrc(node.src)
+    return imageElement(runtime, node, absolute ? { mirror: '', defaultMirror: '' } : await resolve('image'), props)
+  }
+
+  const resolved = await resolve(field)
   const session = await runtime.editorSession()
   const editorProps = session ? editorAttributes(resolved, field, 'image') : {}
 
@@ -42,10 +71,20 @@ async function CopyImage(props: CopyImageProps): Promise<React.ReactNode> {
     )
   }
 
+  return imageElement(runtime, resolved.value, resolved, props, editorProps)
+}
+
+function imageElement(
+  runtime: CopyInkRuntime,
+  node: ImageNode,
+  { mirror, defaultMirror }: Pick<ResolvedField, 'mirror' | 'defaultMirror'>,
+  { className, sizes, priority, quality, loading }: ImageOptions,
+  editorProps: Record<string, string> = {},
+): React.ReactNode {
   const image = resolveImage({
-    node: resolved.value,
-    mirror: resolved.mirror,
-    defaultMirror: resolved.defaultMirror,
+    node,
+    mirror,
+    defaultMirror,
     allowedHosts: runtime.config.images.allowedHosts,
     exists: (path) => runtime.store.imageExists(path),
   })

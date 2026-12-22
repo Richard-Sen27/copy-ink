@@ -1,4 +1,4 @@
-export type CopyComponentName = 'Copy' | 'Copy.Item' | 'Copy.List' | 'Copy.Image' | 'Copy.Rich'
+export type CopyComponentName = 'Copy' | 'Copy.Item' | 'Copy.List' | 'Copy.Each' | 'Copy.Image' | 'Copy.Rich'
 
 export type ScopeSource = 'prop' | 'collection' | 'route' | 'unknown'
 

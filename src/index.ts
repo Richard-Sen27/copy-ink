@@ -1,4 +1,5 @@
 import CopyField from './components/Copy.js'
+import CopyEach from './components/CopyEach.js'
 import CopyImage from './components/CopyImage.js'
 import CopyItem from './components/CopyItem.js'
 import CopyList from './components/CopyList.js'
@@ -11,6 +12,7 @@ import CopyRich from './components/CopyRich.js'
 export const Copy = Object.assign(CopyField, {
   Item: CopyItem,
   List: CopyList,
+  Each: CopyEach,
   Image: CopyImage,
   Rich: CopyRich,
 })
@@ -20,7 +22,8 @@ export type { CopyAccessor, CopySnapshot } from './components/provider.js'
 
 export type { CopyProps } from './components/Copy.js'
 export type { CopyRichProps } from './components/CopyRich.js'
-export type { CopyImageProps } from './components/CopyImage.js'
+export type { CopyEachProps } from './components/CopyEach.js'
+export type { CopyImageNodeProps, CopyImageProps } from './components/CopyImage.js'
 export type { CopyItemProps } from './components/CopyItem.js'
 export type { CopyListProps } from './components/CopyList.js'
 
@@ -32,12 +35,14 @@ export type { ImageNode } from './core/images.js'
 export type {
   CollectionDataFor,
   CopyInkCollectionData,
+  CopyInkPageData,
   CopyInkRegistry,
   ItemData,
   KnownCollection,
   KnownField,
   KnownLocale,
   KnownScope,
+  ListEntry,
 } from './types/registry.js'
 
 export { CopyInkError, isCopyInkError } from './core/errors.js'

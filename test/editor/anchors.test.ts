@@ -15,6 +15,11 @@ function addAnchor(attributes: Record<string, string>, text = 'value'): HTMLElem
 }
 
 describe('readAnchor', () => {
+  it('reads the anchor around a list', () => {
+    const element = addAnchor({ 'data-copy-field': 'tags', 'data-copy-kind': 'list' })
+    expect(readAnchor(element)?.kind).toBe('list')
+  })
+
   it('reads every attribute a server component emits', () => {
     const element = addAnchor({
       'data-copy-field': 'title',

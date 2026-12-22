@@ -4,7 +4,7 @@
  */
 export const COPY_KIND = Symbol.for('copy-ink.kind')
 
-export type CopyKind = 'field' | 'rich' | 'image' | 'item' | 'list'
+export type CopyKind = 'field' | 'rich' | 'image' | 'item' | 'list' | 'each'
 
 /** Components that read a single field and therefore accept injected context. */
 const FIELD_KINDS = new Set<CopyKind>(['field', 'rich', 'image'])

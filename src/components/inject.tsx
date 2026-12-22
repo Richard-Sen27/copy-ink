@@ -68,6 +68,12 @@ export function injectContext(node: ReactNode, ctx: CopyContext): ReactNode {
   // Nested collection scopes bring their own context.
   if (kind === 'item' || kind === 'list') return node
 
+  // Takes the context whatever its own `scope`: the entries it has yet to render
+  // are part of this tree, and only it can pass the context on to them.
+  if (kind === 'each') {
+    return element.props[CTX_PROP] === undefined ? cloneElement(element, { [CTX_PROP]: ctx }) : node
+  }
+
   if (isFieldKind(kind)) {
     if (element.props.scope !== undefined) return node
     if (element.props[CTX_PROP] !== undefined) return node

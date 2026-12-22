@@ -333,3 +333,28 @@ describe('resolveCopyAlias', () => {
     expect(reexportsCopy("import { Copy } from 'copy-ink'\nexport default 1")).toBe(false)
   })
 })
+
+describe('<Copy.Each>', () => {
+  it('is a field like any other, in whatever context it stands', () => {
+    expect(fields('<Copy.Each field="tags">{(tag) => <li>{tag}</li>}</Copy.Each>')).toEqual([
+      { component: 'Copy.Each', field: 'tags', scope: 'contact', scopeSource: 'route', collection: null },
+    ])
+    expect(
+      fields('<Copy.Item collection="posts" item="a"><Copy.Each field="tags">{(t) => t}</Copy.Each></Copy.Item>')[1],
+    ).toMatchObject({ field: 'tags', collection: 'posts' })
+  })
+
+  it('does not lend its scope to the fields inside it', () => {
+    const found = fields(
+      '<Copy.Each field="nav" scope="_global">{(l) => <a><Copy field="more" />{l.label}</a>}</Copy.Each>',
+    )
+    expect(found.map((entry) => entry.scope)).toEqual(['_global', 'contact'])
+  })
+
+  it('does not mistake an image in hand for a field it cannot read', () => {
+    const { entries, issues } = scan('<Copy.Image node={entry.photo} />')
+    expect(entries).toEqual([])
+    expect(issues).toEqual([])
+    expect(scan('<Copy.Image field={name} />').issues).toHaveLength(1)
+  })
+})

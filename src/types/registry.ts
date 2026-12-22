@@ -1,3 +1,5 @@
+import type { ImageNode } from '../core/images.js'
+
 /**
  * Augmented by `copy-ink types`, which writes `.copy-ink/copy-ink-env.d.ts`.
  *
@@ -29,6 +31,12 @@ export type KnownLocale = Suggest<'locales'>
  */
 export interface CopyInkCollectionData {}
 
+/**
+ * Shape of each page's declared fields, keyed by scope and then by dot path,
+ * filled in by `copy-ink types` from `pages` in `copy-ink.config`.
+ */
+export interface CopyInkPageData {}
+
 export type CollectionDataFor<Name extends string> =
   CopyInkCollectionData extends Record<Name, infer Data> ? Data : Record<string, unknown>
 
@@ -38,3 +46,38 @@ export type CollectionDataFor<Name extends string> =
  * cast, but it never stops the project compiling.
  */
 export type ItemData<Name extends string> = CollectionDataFor<Name> & Record<string, unknown>
+
+type FieldIn<Data, Field> = Data extends unknown
+  ? Field extends keyof Data
+    ? NonNullable<Data[Field]>
+    : never
+  : never
+
+/**
+ * With no `scope` the route or an enclosing item decides, which types cannot
+ * see, so every place declaring the field is a candidate.
+ */
+type DeclaredField<Field, Scope> = [Scope] extends [string]
+  ? Scope extends keyof CopyInkPageData
+    ? FieldIn<CopyInkPageData[Scope], Field>
+    : never
+  : FieldIn<
+      | CopyInkPageData[keyof CopyInkPageData]
+      | CopyInkCollectionData[keyof CopyInkCollectionData],
+      Field
+    >
+
+type EntryOf<List> = List extends readonly (infer Entry)[]
+  ? Entry extends ImageNode | string | number | boolean
+    ? Entry
+    : Entry & Record<string, unknown>
+  : never
+
+/**
+ * One entry of a list field. `any` where nothing declares the field: types that
+ * have not been generated yet must not stop a project compiling, and `unknown`
+ * would do that at the first `entry.label`.
+ */
+export type ListEntry<Field, Scope = undefined> = [EntryOf<DeclaredField<Field, Scope>>] extends [never]
+  ? any
+  : EntryOf<DeclaredField<Field, Scope>>
